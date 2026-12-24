@@ -152,8 +152,8 @@ checkout. In the sandbox, `ANSIBLE_HOME` and `ANSIBLE_LOCAL_TEMP` point into the
   "Configs and sites", and add `reqtimeout` to the default modules. Commands keep `creates` and
   `removes`, so `--check` stays exact. This read-only task comes first (`check_mode: false`,
   `changed_when: false`, `removes` on the `mods-available` folder). It lists what the listed modules
-  depend on, and fails on a module file it cannot read before anything is switched. In a preview it
-  does not fail, because the package that brings the module may not be installed yet.
+  depend on, and fails on a module file it cannot read before anything is switched. A preview
+  fails the same way, because the real run with the same tag would too.
 
 ```sh
 available="{{ apache_server_root }}/mods-available"
@@ -168,8 +168,6 @@ deps() {
 for mod in {{ apache_enable_mods | map('quote') | join(' ') }}; do deps "$mod"; done
 exit "$missing"
 ```
-
-  `failed_when`: a non-zero exit code, unless `ansible_check_mode`.
 
   The enabled names come from `ansible.builtin.find` (`*.load` or `*.conf`, `file_type: any`). The
   three tasks that switch off fail on a non-zero exit or on `not a symbolic link` in stderr.
