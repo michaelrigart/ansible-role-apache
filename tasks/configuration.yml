@@ -45,7 +45,20 @@
   ansible.builtin.command:
     cmd: a2dismod -f {{ item }}
     removes: "{{ apache_server_root }}/mods-enabled/{{ item }}.*"
-  loop: "{{ apache_unlisted['mods-enabled'] }}"
+  loop: "{{ apache_unlisted['mods-enabled'] | difference(apache_replaced_mpms) }}"
+  notify: apache_restart
+
+- name: Change the process model
+  ansible.builtin.shell:
+    cmd: |
+      for mod in {{ apache_replaced_mpms | join(' ') }}; do a2dismod -f "$mod"; done
+      a2enmod {{ item }} && exit
+      for mod in {{ apache_replaced_mpms | join(' ') }}; do a2enmod "$mod"; done
+      exit 1
+    creates: "{{ apache_server_root }}/mods-enabled/{{ item }}.load"
+  loop: "{{ apache_wanted_mpms }}"
+  loop_control:
+    label: "{{ apache_replaced_mpms | join(', ') }} -> {{ item }}"
   notify: apache_restart
 
 - name: Enable modules
@@ -55,7 +68,7 @@
   loop: "{{ apache_wanted_mods }}"
   notify: apache_restart
 
-- name: Copy confs
+- name: Copy configs
   ansible.builtin.copy:
     src: "{{ item }}"
     dest: "{{ apache_server_root }}/conf-available/{{ item }}"
@@ -65,21 +78,21 @@
   loop: "{{ apache_add_confs | difference(apache_remove_confs) }}"
   notify: apache_restart
 
-- name: Enable confs
+- name: Enable configs
   ansible.builtin.command:
     cmd: a2enconf {{ item }}.conf
     creates: "{{ apache_server_root }}/conf-enabled/{{ item }}.conf"
   loop: "{{ apache_wanted_confs }}"
   notify: apache_restart
 
-- name: Disable the other confs
+- name: Disable the other configs
   ansible.builtin.command:
     cmd: a2disconf {{ item }}.conf
     removes: "{{ apache_server_root }}/conf-enabled/{{ item }}.conf"
   loop: "{{ apache_unlisted['conf-enabled'] }}"
   notify: apache_restart
 
-- name: Remove confs
+- name: Remove configs
   ansible.builtin.file:
     path: "{{ apache_server_root }}/conf-available/{{ item }}"
     state: absent

@@ -39,7 +39,8 @@ The three `apache_enable_*` lists are complete: **whatever is not in them is swi
   `socache_shmcb`.
 - List at most one process model (`mpm_event`, `mpm_prefork` or `mpm_worker`). If you list none, the
   current one stays. The role fails, without changing a module, when the listed modules need
-  different ones.
+  different ones. If Apache's tools cannot switch to the listed one, the previous one comes back and
+  the role fails.
 - `cgi` stands for `cgid` when the process model is `mpm_event` or `mpm_worker`, as in Apache's own
   tools.
 - Configs and sites can be listed with or without `.conf`. The add and remove lists take exact file
@@ -106,7 +107,9 @@ What changed:
 2. An unlisted real file in `mods-enabled`, `conf-enabled` or `sites-enabled` makes the role fail,
    and so does an unlisted link to a file elsewhere, when the matching `-available` folder has no
    file of that name. Move the file to that `-available` folder and list it, or delete it. A `.conf`
-   in `mods-enabled` that belongs to no module goes to `conf-available`.
+   in `mods-enabled` that belongs to no module goes to `conf-available`. One exception: Apache's
+   tools do not see a linked `.conf` in `mods-enabled` when its module has none of its own. Remove
+   such a link by hand.
 3. Listed modules that need different process models make the role fail.
 4. `apache_ppa_repo` is gone, and setting it makes the role fail. Use `apache_repository`. The
    packages of `ppa:ondrej/apache2` have moved to <https://packages.sury.org/apache2/>.

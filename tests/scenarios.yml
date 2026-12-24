@@ -164,20 +164,23 @@
     with_dependencies:
       apache_enable_mods: "{{ apache_enable_mods + ['ssl', 'lbmethod_byrequests'] }}"
   tasks:
-    - name: Switch on a module without its dependency
+    - name: Switch on a module without its dependency, and a second process model
       ansible.builtin.file:
-        src: ../mods-available/ssl.load
-        dest: /etc/apache2/mods-enabled/ssl.load
+        src: ../mods-available/{{ item }}
+        dest: /etc/apache2/mods-enabled/{{ item }}
         state: link
+      loop: [ssl.load, mpm_event.load]
 
     - name: List modules without their dependencies
       ansible.builtin.include_tasks: run_role.yml
       vars:
         role_vars: "{{ with_dependencies }}"
 
-    - name: Check that all are on
+    - name: Check that all are on, and one process model
       ansible.builtin.assert:
         that:
+          - "'mods-enabled/mpm_prefork.load' in apache_enabled"
+          - "'mods-enabled/mpm_event.load' not in apache_enabled"
           - "['mods-enabled/ssl.load', 'mods-enabled/socache_shmcb.load'] is subset(apache_enabled)"
           - "['mods-enabled/lbmethod_byrequests.load', 'mods-enabled/slotmem_shm.load'] is subset(apache_enabled)"
 
@@ -516,6 +519,30 @@
     - name: Put the link back
       ansible.builtin.command: a2enmod mpm_prefork
       changed_when: true
+
+- name: Keep the process model on when a run fails
+  hosts: all
+  become: true
+  vars_files: ../defaults/main.yml
+  vars:
+    with_event:
+      apache_enable_mods: "{{ apache_enable_mods | difference(['mpm_prefork']) + ['mpm_event'] }}"
+    model_files: [mods-enabled/mpm_prefork.conf, mods-enabled/mpm_prefork.load]
+  tasks:
+    - name: Switch on the defaults
+      ansible.builtin.include_tasks: run_role.yml
+
+    - name: Add a module in another folder
+      ansible.builtin.copy:
+        content: ""
+        dest: /srv/elsewhere.load
+        mode: "0644"
+
+    - name: Fail to switch the process model
+      ansible.builtin.include_tasks: failed_switch.yml
+      loop:
+        - { file: mpm_event.conf, state: touch, error: Config file mpm_event.conf not properly enabled }
+        - { file: elsewhere.load, state: link, src: /srv/elsewhere.load, error: Module elsewhere does not exist }
 
 - name: Work in another configuration folder
   hosts: all

@@ -4,8 +4,10 @@ apache_mpms:
   - mpm_prefork
   - mpm_worker
 apache_wanted_mpms: "{{ apache_mpms | intersect(apache_enable_mods + apache_mods_required.stdout_lines) | sort }}"
-apache_prefork: "{{ 'mpm_prefork' in apache_wanted_mpms or (not apache_wanted_mpms and
-  'mpm_prefork.load' in apache_links.files | map(attribute='path') | map('basename')) }}"
+apache_current_mpms: "{{ apache_links.files | map(attribute='path') | map('basename') | select('match', 'mpm_.*\\.load$')
+  | map('splitext') | map('first') }}"
+apache_replaced_mpms: "{{ [] if apache_wanted_mpms | intersect(apache_current_mpms) else apache_current_mpms }}"
+apache_prefork: "{{ 'mpm_prefork' in (apache_wanted_mpms or apache_current_mpms) }}"
 apache_wanted_mods: "{{ (apache_enable_mods + apache_mods_required.stdout_lines)
   | map('regex_replace', '^cgi$', 'cgi' if apache_prefork else 'cgid') }}"
 apache_wanted_confs: "{{ apache_enable_confs | map('regex_replace', '\\.conf$', '') | map('regex_replace', '$', '.conf')
