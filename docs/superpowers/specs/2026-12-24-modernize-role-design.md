@@ -8,8 +8,8 @@ not counted.
 
 ## Summary
 
-The role stops parsing on ansible-core 2.21, and its defaults fail on every current Ubuntu and
-Debian. This change makes it work there and adds CI that proves it.
+The role stops parsing on ansible-core 2.21, and its defaults fail on Ubuntu 24.04 and
+Debian 13. This change makes it work there and adds CI that proves it.
 
 - **Done when:** it converges on Ubuntu 24.04 and Debian 13 and a second run changes nothing;
   syntax check and ansible-lint pass without deprecation warnings; CI runs all of that on every PR.
