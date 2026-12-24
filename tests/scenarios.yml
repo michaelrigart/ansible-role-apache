@@ -156,23 +156,24 @@
   become: true
   vars_files: ../defaults/main.yml
   vars:
-    with_ssl:
-      apache_enable_mods: "{{ apache_enable_mods + ['ssl'] }}"
+    with_dependencies:
+      apache_enable_mods: "{{ apache_enable_mods + ['ssl', 'lbmethod_byrequests'] }}"
   tasks:
-    - name: List a module without its dependency
+    - name: List modules without their dependencies
       ansible.builtin.include_tasks: run_role.yml
       vars:
-        role_vars: "{{ with_ssl }}"
+        role_vars: "{{ with_dependencies }}"
 
-    - name: Check that both are on
+    - name: Check that all are on
       ansible.builtin.assert:
         that:
           - "['mods-enabled/ssl.load', 'mods-enabled/socache_shmcb.load'] is subset(apache_enabled)"
+          - "['mods-enabled/lbmethod_byrequests.load', 'mods-enabled/slotmem_shm.load'] is subset(apache_enabled)"
 
     - name: Apply the same list again
       ansible.builtin.include_tasks: run_role.yml
       vars:
-        role_vars: "{{ with_ssl }}"
+        role_vars: "{{ with_dependencies }}"
         role_unchanged: true
 
 - name: Keep the process model when none is listed
@@ -458,29 +459,9 @@
   hosts: all
   become: true
   tasks:
-    - name: Put a real file where a link belongs
-      ansible.builtin.copy:
-        content: ""
-        dest: /etc/apache2/{{ item }}
-        mode: "0644"
-      loop: [sites-available/real.conf, sites-enabled/real.conf]
-
-    - name: Apply the role
-      ansible.builtin.include_tasks: run_role.yml
-      vars:
-        role_fails: true
-        role_message: not a symbolic link
-
-    - name: Check that the file is still there
-      ansible.builtin.assert:
-        that:
-          - "'sites-enabled/real.conf' in apache_enabled"
-
-    - name: Remove the files
-      ansible.builtin.file:
-        path: /etc/apache2/{{ item }}
-        state: absent
-      loop: [sites-available/real.conf, sites-enabled/real.conf]
+    - name: Apply the role with a real file in place of a link
+      ansible.builtin.include_tasks: real_file.yml
+      loop: [mods-enabled/mpm_event.conf, mods-enabled/cgid.conf, sites-enabled/default-ssl.conf]
 
 - name: Leave a stopped service stopped
   hosts: all

@@ -28,9 +28,11 @@
 - name: Disable the other process models
   ansible.builtin.command:
     cmd: a2dismod -f {{ item }}
-    removes: "{{ apache_server_root }}/mods-enabled/{{ item }}.load"
+    removes: "{{ apache_server_root }}/mods-enabled/{{ item }}.*"
   loop: "{{ apache_mpms | difference(apache_wanted_mpms) }}"
   when: apache_wanted_mpms | length > 0
+  register: apache_mpms_disabled
+  failed_when: apache_mpms_disabled.rc != 0 or 'not a symbolic link' in apache_mpms_disabled.stderr
   notify: apache_restart
 
 - name: Enable modules
@@ -43,16 +45,16 @@
 - name: List the enabled modules
   ansible.builtin.find:
     paths: "{{ apache_server_root }}/mods-enabled"
-    patterns: "*.load"
+    patterns: ["*.load", "*.conf"]
     file_type: any
   register: apache_mods_enabled
 
 - name: Disable the other modules
   ansible.builtin.command:
     cmd: a2dismod -f {{ item }}
-    removes: "{{ apache_server_root }}/mods-enabled/{{ item }}.load"
+    removes: "{{ apache_server_root }}/mods-enabled/{{ item }}.*"
   loop: "{{ apache_mods_enabled.files | map(attribute='path') | map('basename') | map('splitext') | map('first')
-    | difference(apache_enable_mods + apache_mods_required.stdout_lines + apache_mpms) }}"
+    | unique | difference(apache_enable_mods + apache_mods_required.stdout_lines + apache_mpms) }}"
   register: apache_mods_disabled
   failed_when: apache_mods_disabled.rc != 0 or 'not a symbolic link' in apache_mods_disabled.stderr
   notify: apache_restart

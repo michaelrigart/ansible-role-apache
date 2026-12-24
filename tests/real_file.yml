@@ -1,0 +1,22 @@
+---
+- name: Put a real file where a link belongs
+  ansible.builtin.copy:
+    content: ""
+    dest: /etc/apache2/{{ item }}
+    mode: "0644"
+
+- name: Apply the role
+  ansible.builtin.include_tasks: run_role.yml
+  vars:
+    role_fails: true
+    role_message: "{{ item }} is not a symbolic link"
+
+- name: Check that the file is still there
+  ansible.builtin.assert:
+    that:
+      - item in apache_enabled
+
+- name: Remove the file
+  ansible.builtin.file:
+    path: /etc/apache2/{{ item }}
+    state: absent
