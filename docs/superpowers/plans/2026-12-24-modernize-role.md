@@ -41,8 +41,8 @@ Inputs the spec implies but its scenarios do not name. Each has its test in Task
 From the checkout; the container is thrown away. Run both systems at the same time.
 
 ```
-docker run --rm -v "$PWD":/role:ro ubuntu:24.04 /role/tests/converge.sh
-docker run --rm -v "$PWD":/role:ro debian:13 /role/tests/converge.sh
+docker run --rm --init -v "$PWD":/role:ro ubuntu:24.04 /role/tests/converge.sh
+docker run --rm --init -v "$PWD":/role:ro debian:13 /role/tests/converge.sh
 ```
 
 Lint needs the role linked by name: `<ANSIBLE_HOME>/roles/michaelrigart.apache` pointing at the
@@ -97,7 +97,7 @@ checkout. In the sandbox, `ANSIBLE_HOME` and `ANSIBLE_LOCAL_TEMP` point into the
   - `tasks/package.yml`: the `apache_ppa_repo` guard (`ansible.builtin.fail`, first task);
     `ansible.builtin.deb822_repository` named `apache` with `install_python_debian: true`, when
     `apache_repository` is not empty; one `ansible.builtin.apt` task for the whole list, with
-    `cache_valid_time` 0 when the repository changed, else 3600.
+    `cache_valid_time` 0 when `apache_repository` is set, else 3600.
   - `defaults/main.yml`: drop `apache_ppa_repo`, add `apache_repository: {}`.
   - `handlers/main.yml`: `Restart Apache`, `listen: apache_restart`, not when
     `apache2_service_state` is `stopped`.
@@ -191,7 +191,8 @@ exit "$missing"
     playbooks, `ansible-lint`. Both steps keep the command's exit code and also fail on
     `[DEPRECATION WARNING]` in its output.
   - Job `converge` on `ubuntu-24.04`, `fail-fast: false`, with `container:` from a matrix of the two
-    images: checkout, then `tests/converge.sh`.
+    images and `options: --init`, so stopped Apache processes are cleaned up: checkout, then
+    `tests/converge.sh`.
 - [ ] **Step 2: Check it locally.** `ansible-lint` passes with the workflow in the tree. Run the
   `lint` job's commands as written in a `python:3.13` container on a fresh clone. Expected: exit 0.
 - [ ] **Step 3: Commit** ("Run lint, syntax check and the role in CI").
