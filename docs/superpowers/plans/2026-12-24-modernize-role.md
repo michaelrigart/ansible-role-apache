@@ -1,0 +1,205 @@
+# Modernize ansible-role-apache: implementation plan
+
+> **For agentic workers:** run this plan in the line's checkout with the `plan-run` skill. Steps use
+> checkbox (`- [ ]`) syntax for tracking.
+
+**Status:** In progress
+
+**Goal:** The role converges on Ubuntu 24.04 and Debian 13 with ansible-core 2.21, and CI proves it.
+
+**Architecture:** The role keeps its three task files and drives Apache's own `a2enmod` family.
+`tests/converge.sh` is the one test entry point, locally and in CI. It runs `tests/test.yml` twice
+and then `tests/scenarios.yml`, whose plays call the role through the real `ansible-playbook`
+command and check the host afterwards.
+
+**Tech stack:** ansible-core 2.21.3, ansible-lint 26.11.1, bash, GitHub Actions, Docker images
+`ubuntu:24.04` and `debian:13`.
+
+**Spec:** `docs/superpowers/specs/2026-12-24-modernize-role-design.md`
+
+## Global constraints
+
+- Touch only the paths under "May touch" in the spec. No Ansible collection.
+- Full module names (`ansible.builtin.*`), `true`/`false`, quoted modes, task names with a capital.
+- Public names stay: `apache_*` and `apache2_service_*` variables, the notify name
+  `apache_restart`, the tags `package`, `configuration` and `service`.
+- Every task ends with `ansible-lint` at 0 failures and no `[DEPRECATION WARNING]` in any output.
+- No explanatory comments. Commits are small, with imperative messages.
+
+## Review focus
+
+Inputs the spec implies but its scenarios do not name. Each has its test in Task 2.
+
+1. `apache_add_sites` with a real file: the site is copied and served.
+2. An empty `apache_enable_confs` or `apache_enable_sites`: everything there goes off, no error.
+3. A misspelled module: the role fails and has switched nothing off.
+4. A real run with only `--tags configuration`: works, and restarts Apache.
+5. An unlisted module that depends on the process model being replaced: both go off in one run.
+
+## How to run the tests
+
+From the checkout; the container is thrown away. Run both systems at the same time.
+
+```
+docker run --rm -v "$PWD":/role:ro ubuntu:24.04 /role/tests/converge.sh
+docker run --rm -v "$PWD":/role:ro debian:13 /role/tests/converge.sh
+```
+
+Lint needs the role linked by name: `<ANSIBLE_HOME>/roles/michaelrigart.apache` pointing at the
+checkout. In the sandbox, `ANSIBLE_HOME` and `ANSIBLE_LOCAL_TEMP` point into the scratchpad.
+
+---
+
+### Task 1: Test harness and package tasks
+
+**Depends on:** nothing. **Review:** `sp-reviewer`, because Tasks 2 and 3 build on the harness.
+
+**Files:**
+- Create: `tests/converge.sh` (executable), `tests/requirements.txt`, `tests/run_role.yml`,
+  `tests/scenarios.yml`
+- Modify: `tests/test.yml`, `tests/inventory`, `tasks/main.yml`, `tasks/package.yml`,
+  `handlers/main.yml`, `defaults/main.yml`, `meta/main.yml`
+- Modify only as far as parsing needs: `tasks/configuration.yml`
+
+**Interfaces (produced):**
+- `tests/requirements.txt`: `ansible-core==2.21.3` and `ansible-lint==26.11.1`, the only place the
+  versions are written.
+- `tests/converge.sh`: bash, `set -euo pipefail`, run as root in a throwaway container. Installs
+  `python3-venv`, makes a venv in a `mktemp -d` folder, runs
+  `pip install -c tests/requirements.txt ansible-core`, links the checkout as
+  `michaelrigart.apache` in a temporary `ANSIBLE_ROLES_PATH`, then runs `test.yml`, `test.yml`
+  again (must report `changed=0`) and `scenarios.yml`. Any `[DEPRECATION WARNING]` fails it.
+- `tests/run_role.yml`: a task file. Takes `role_vars` (dictionary, default `{}`) and `role_args`
+  (list, default `[]`). Runs `ansible-playbook` on `test.yml` with them, never fails by itself on a
+  failing role, but does fail on `[DEPRECATION WARNING]`. Sets:
+  - `role_run`: `rc`, `stdout`, `stderr` of that run
+  - `apache_enabled`: sorted paths below `/etc/apache2` in `mods-enabled`, `conf-enabled` and
+    `sites-enabled`, such as `mods-enabled/ssl.load`
+- `tests/test.yml`: one play, `hosts: all`, `become: true`, role `michaelrigart.apache`.
+- `tests/inventory`: `localhost ansible_connection=local`.
+
+- [ ] **Step 1: Write the harness and the scenarios for the packages** in `tests/scenarios.yml`,
+  one play each, all with `role_args: [--tags, package]`:
+
+| Play | Run with | Assert |
+|---|---|---|
+| Reject the old repository variable | `apache_ppa_repo: ppa:ondrej/apache2` | `rc != 0`; `apache_repository` in the output; `/etc/apt/sources.list.d` unchanged |
+| Accept a blank old repository variable | `apache_ppa_repo: ''` | `rc == 0` |
+| Install from an extra repository (Debian only) | first remove `python3-debian`; then `apache_repository` with `uris: http://deb.debian.org/debian`, `suites: trixie-backports`, `components: main`, `signed_by: /usr/share/keyrings/debian-archive-keyring.gpg` | `rc == 0`; `apache.sources` exists; `apt-cache policy` lists `trixie-backports/main`; a second run has `changed=0` |
+
+- [ ] **Step 2: Run it on both systems.** Expected: FAIL at the first run, because `include` was
+  removed.
+- [ ] **Step 3: Rewrite the package side.**
+  - `tasks/main.yml`: `import_tasks` for both files with their tags, then the service task.
+  - `tasks/package.yml`: the `apache_ppa_repo` guard (`ansible.builtin.fail`, first task);
+    `ansible.builtin.deb822_repository` named `apache` with `install_python_debian: true`, when
+    `apache_repository` is not empty; one `ansible.builtin.apt` task for the whole list, with
+    `cache_valid_time` 0 when the repository changed, else 3600.
+  - `defaults/main.yml`: drop `apache_ppa_repo`, add `apache_repository: {}`.
+  - `handlers/main.yml`: `Restart Apache`, `listen: apache_restart`, not when
+    `apache2_service_state` is `stopped`.
+  - `meta/main.yml`: as "Metadata" in the spec.
+  - `tasks/configuration.yml`: current syntax only (loops, module names, booleans, `check_mode`), no
+    new behaviour yet.
+- [ ] **Step 4: Run it on both systems.** Expected: FAIL, now at `a2enmod mpm_prefork` with "cannot
+  proceed due to conflicts", which is Task 2's first failing test. Then run `scenarios.yml` alone in
+  a fresh container of each system, with the commands `converge.sh` uses. Expected: PASS.
+- [ ] **Step 5: Lint and commit** ("Rewrite the package tasks for ansible-core 2.21", with the
+  harness in a commit of its own before it).
+
+### Task 2: Modules, configs and sites
+
+**Depends on:** Task 1 (`tests/run_role.yml`, `tests/converge.sh`).
+
+**Files:**
+- Modify: `tasks/configuration.yml`, `defaults/main.yml`, `tests/scenarios.yml`
+- Create: `vars/main.yml`, `tests/files/extra.conf`
+
+**Interfaces (produced), all internal, in `vars/main.yml`:**
+- `apache_mpms`: `[mpm_event, mpm_prefork, mpm_worker]`
+- `apache_wanted_mpms`: those of `apache_mpms` that are listed or that a listed module needs
+- `apache_wanted_confs`, `apache_wanted_sites`: the enable list without `.conf` suffixes, minus the
+  matching remove list, also without suffixes
+
+- [ ] **Step 1: Write the scenarios,** one play each, in this order:
+
+| Play | Run with | Assert |
+|---|---|---|
+| Apply the defaults | nothing | HTTP 200 on `http://localhost/`; `mpm_prefork` and `reqtimeout` on, `mpm_event` off |
+| Switch off what is not listed | enable site `hand`, config `hand-conf` and module `cgid` by hand; run with `--check --tags configuration`, then without | preview: `(item=hand)`, `(item=hand-conf)` and `(item=cgid)` in the output and all three still on; then all three off |
+| Keep the dependencies of a listed module | the default modules plus `ssl` | `ssl` and `socache_shmcb` on; second run `changed=0` |
+| Keep the process model when none is listed | the default modules without `mpm_prefork` | `mpm_prefork` still on; HTTP 200 |
+| Follow the process model a module needs | switch to `mpm_event` first; then `needs_prefork` (a file in `mods-available` holding `# Depends: mpm_prefork`) listed without a process model | `needs_prefork` and `mpm_prefork` on, `mpm_event` off; second run `changed=0` |
+| Switch off a module with its process model | from there, the defaults with `mpm_event` for `mpm_prefork` | `rc == 0`; `needs_prefork` and `mpm_prefork` off, `mpm_event` on |
+| Reject two process models | `mpm_event` and `needs_prefork` listed | `rc != 0`; both names in the message; `apache_enabled` the same as before |
+| Reject a misspelled module | the defaults plus `no_such_module`, with `cgid` enabled by hand first | `rc != 0`; `cgid` still on |
+| Accept names with and without the suffix | sites `[000-default]`, configs `[charset.conf, security]` | those three on, the other default configs off; second run `changed=0` |
+| Add and remove a site | `apache_add_sites: [extra.conf]` with it listed and only `--tags configuration`; then the same enable list with `apache_remove_sites: [extra.conf]` and no add list | first: `extra.conf` on and served; then: file and link gone, a new process id in `/run/apache2/apache2.pid`, HTTP 200, second run `changed=0` |
+| Remove a config | the same for `apache_remove_confs`, with a config created and enabled by hand | file and link gone, new process id, second run `changed=0` |
+| Accept empty lists | `apache_enable_confs: []`, `apache_enable_sites: []` | `rc == 0`; nothing in `conf-enabled` or `sites-enabled` |
+| Reject a real file | an empty regular file `real.conf` in `sites-enabled` and in `sites-available` | `rc != 0`; `not a symbolic link` in the output; the file is still there. Delete both afterwards |
+| Leave a stopped service stopped | `apache2_service_state: stopped`, `apache_enable_confs: [charset]` | `changed` above 0; nothing listens on port 80 |
+
+  `tests/files/extra.conf` is a virtual host on `*:80` with `ServerName extra.test` and
+  `Redirect 410 /extra`. The test requests `/extra` with the header `Host: extra.test` and expects
+  410, which no other site answers.
+
+- [ ] **Step 2: Run it on both systems.** Expected: FAIL at the first run, on `mpm_prefork`.
+- [ ] **Step 3: Rewrite `tasks/configuration.yml`** in the order the spec gives under "Modules" and
+  "Configs and sites", and add `reqtimeout` to the default modules. Commands keep `creates` and
+  `removes`, so `--check` stays exact. What a listed module depends on comes from this read-only
+  task (`check_mode: false`, `changed_when: false`, `removes` on the `mods-available` folder):
+
+```sh
+deps() {
+  for mod in $(sed -n 's/^# Depends: //p' "{{ apache_server_root }}/mods-available/$1.load"); do
+    echo "$mod"
+    deps "$mod"
+  done
+}
+for mod in {{ apache_enable_mods | map('quote') | join(' ') }}; do deps "$mod"; done
+```
+
+  The enabled names come from `ansible.builtin.find` (`*.load` or `*.conf`, `file_type: any`). The
+  three tasks that switch off fail on a non-zero exit or on `not a symbolic link` in stderr.
+- [ ] **Step 4: Run it on both systems.** Expected: PASS, exit 0.
+- [ ] **Step 5: Revert check.** In a copy, break one rule at a time and see its play fail: the
+  dependency exception, the conflict stop, the `.conf` handling, remove-wins, the `not a symbolic
+  link` condition, the handler's `stopped` condition, the cache refresh.
+- [ ] **Step 6: Lint and commit** ("Enforce the module, config and site lists").
+
+### Task 3: CI workflow
+
+**Depends on:** Tasks 1 and 2.
+
+**Files:** Create `.github/workflows/ci.yml`.
+
+- [ ] **Step 1: Write the workflow.** On `pull_request`, `permissions: contents: read`, both actions
+  pinned to the commits in the spec with the version as a trailing comment, and
+  `persist-credentials: false` on checkout.
+  - Job `lint` on `ubuntu-24.04`: Python 3.13, `pip install -r tests/requirements.txt`, link the
+    role into `~/.ansible/roles/michaelrigart.apache`, `ansible-playbook --syntax-check` on both
+    playbooks (fails on `[DEPRECATION WARNING]`, with `pipefail`), `ansible-lint`.
+  - Job `converge` on `ubuntu-24.04`, `fail-fast: false`, with `container:` from a matrix of the two
+    images: checkout, then `tests/converge.sh`.
+- [ ] **Step 2: Check it locally.** `ansible-lint` passes with the workflow in the tree. Run the
+  `lint` job's commands as written in a `python:3.13` container on a fresh clone. Expected: exit 0.
+- [ ] **Step 3: Commit** ("Run lint, syntax check and the role in CI").
+
+### Task 4: README and acceptance
+
+**Depends on:** Tasks 1 to 3.
+
+**Files:** Modify `README.md`, and the spec and this plan for their status.
+
+- [ ] **Step 1: Rewrite the README** with: supported systems and Ansible version; every variable in
+  `defaults/main.yml`, with `apache_repository` shown by the Debian backports example the tests use;
+  how the enable, add and remove lists work; an "Upgrading" section that holds every item under
+  "Behaviour that changes" in the spec, opens with the `--check --tags configuration` preview, and
+  warns about an unlisted `php8.3` serving PHP source.
+- [ ] **Step 2: Check it.** Every key in `defaults/main.yml` appears in the README, and every
+  variable the README names exists in the role.
+- [ ] **Step 3: Accept under systemd.** Run `tests/converge.sh` once on each system in a container
+  whose first process is systemd. Expected: exit 0.
+- [ ] **Step 4: Commit** ("Document the role for current Ansible"). The final commit before the PR
+  sets the spec and this plan to `Implemented` with the PR reference.
