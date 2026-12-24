@@ -1,9 +1,8 @@
 ---
-
-apache_ppa_repo:
+apache_repository: {}
 apache_packages:
   - apache2
-apache_server_root: '/etc/apache2'
+apache_server_root: /etc/apache2
 apache_add_confs: []
 apache_remove_confs: []
 apache_enable_mods:
@@ -23,6 +22,7 @@ apache_enable_mods:
   - mime
   - mpm_prefork
   - negotiation
+  - reqtimeout
   - setenvif
   - status
 apache_enable_confs:
@@ -36,4 +36,4 @@ apache_remove_sites: []
 apache_enable_sites:
   - 000-default.conf
 apache2_service_state: started
-apache2_service_enabled: yes
+apache2_service_enabled: true

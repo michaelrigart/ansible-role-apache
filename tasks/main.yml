@@ -1,14 +1,19 @@
 ---
-
-- include: package.yml
+- name: Install the packages
+  ansible.builtin.import_tasks: package.yml
   tags: package
 
-- include: configuration.yml
+- name: Configure Apache
   tags: configuration
+  environment:
+    APACHE_CONFDIR: "{{ apache_server_root }}"
+  block:
+    - name: Apply the module, config and site lists
+      ansible.builtin.import_tasks: configuration.yml
 
-- name: start/stop apache service
-  service:
+- name: Start or stop the Apache service
+  ansible.builtin.service:
     name: apache2
-    state: '{{ apache2_service_state }}'
-    enabled: '{{ apache2_service_enabled }}'
+    state: "{{ apache2_service_state }}"
+    enabled: "{{ apache2_service_enabled }}"
   tags: service

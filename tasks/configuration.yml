@@ -1,97 +1,131 @@
 ---
+- name: List what the listed modules depend on
+  ansible.builtin.shell:
+    cmd: |
+      available="{{ apache_server_root }}/mods-available"
+      missing=0
+      deps() {
+        needs=$(sed -n 's/^# Depends: //p' "$available/$1.load") || { missing=1; return; }
+        for mod in $needs; do
+          echo "$mod"
+          deps "$mod"
+        done
+      }
+      for mod in {{ apache_enable_mods | map('quote') | join(' ') }}; do deps "$mod"; done
+      exit "$missing"
+    removes: "{{ apache_server_root }}/mods-available"
+  register: apache_mods_required
+  check_mode: false
+  changed_when: false
 
-- name: enable modules
-  command: 'a2enmod {{ item }}'
-  args:
-    creates: '{{ apache_server_root }}/mods-enabled/{{ item }}.load'
-  with_items: '{{ apache_enable_mods }}'
+- name: Stop when the listed modules need different process models
+  ansible.builtin.fail:
+    msg: >-
+      The modules in apache_enable_mods need more than one process model, and Apache can only run one:
+      {{ apache_wanted_mpms | join(', ') }}
+  when: apache_wanted_mpms | length > 1
+
+- name: List what is enabled
+  ansible.builtin.find:
+    paths:
+      - "{{ apache_server_root }}/mods-enabled"
+      - "{{ apache_server_root }}/conf-enabled"
+      - "{{ apache_server_root }}/sites-enabled"
+    patterns: ["*.load", "*.conf"]
+    file_type: any
+  register: apache_links
+
+- name: Stop at a real file that would have to be switched off
+  ansible.builtin.fail:
+    msg: "{{ item }} is not a symbolic link, so Apache's tools cannot switch it off."
+  loop: "{{ apache_links.files | rejectattr('islnk') | map(attribute='path') }}"
+  when: item | basename | splitext | first in apache_unlisted[item | dirname | basename]
+
+- name: Disable the other modules
+  ansible.builtin.command:
+    cmd: a2dismod -f {{ item | quote }}
+    removes: "{{ apache_server_root }}/mods-enabled/{{ item }}.*"
+  loop: "{{ apache_unlisted['mods-enabled'] | difference(apache_replaced_mpms) }}"
   notify: apache_restart
 
-- name: list all enabled modules
-  shell: 'ls -1 {{ apache_server_root }}/mods-enabled/ | sed -e "s/\..*$//"'
-  changed_when: False
-  always_run: True
-  register: apache_mods_enabled
-
-- name: disable other apache2 modules
-  command: 'a2dismod -f {{ item }}'
-  args:
-    removes: '{{ apache_server_root }}/mods-enabled/{{ item }}.load'
-  with_items: apache_mods_enabled.stdout_lines|list|unique|difference(apache_enable_mods)|list
+- name: Change the process model
+  ansible.builtin.shell:
+    cmd: |
+      for mod in {{ apache_replaced_mpms | join(' ') }}; do a2dismod -f "$mod"; done
+      a2enmod {{ item }} && exit
+      for mod in {{ apache_replaced_mpms | join(' ') }}; do a2enmod "$mod"; done
+      exit 1
+    removes: "{{ apache_server_root }}/mods-enabled/{{ apache_replaced_mpms | first }}.load"
+  loop: "{{ apache_wanted_mpms }}"
+  when: apache_replaced_mpms | length > 0
+  loop_control:
+    label: "{{ apache_replaced_mpms | join(', ') }} -> {{ item }}"
   notify: apache_restart
 
-- name: set configurations
-  copy:
-    src: '{{ item }}'
-    dest: '{{ apache_server_root }}/conf-available/{{ item }}'
+- name: Enable modules
+  ansible.builtin.command:
+    cmd: a2enmod {{ item }}
+    creates: "{{ apache_server_root }}/mods-enabled/{{ item }}.load"
+  loop: "{{ apache_wanted_mods }}"
+  notify: apache_restart
+
+- name: Copy configs
+  ansible.builtin.copy:
+    src: "{{ item }}"
+    dest: "{{ apache_server_root }}/conf-available/{{ item }}"
     owner: root
     group: root
-    mode: 0644
-  with_items: '{{ apache_add_confs }}'
+    mode: "0644"
+  loop: "{{ apache_add_confs | difference(apache_remove_confs) }}"
   notify: apache_restart
 
+- name: Enable configs
+  ansible.builtin.command:
+    cmd: a2enconf {{ item }}.conf
+    creates: "{{ apache_server_root }}/conf-enabled/{{ item }}.conf"
+  loop: "{{ apache_wanted_confs }}"
+  notify: apache_restart
 
-- name: remove configurations
-  file:
-    path: '{{ apache_server_root }}/conf-available/{{ item }}'
+- name: Disable the other configs
+  ansible.builtin.command:
+    cmd: a2disconf {{ item | quote }}.conf
+    removes: "{{ apache_server_root }}/conf-enabled/{{ item }}.conf"
+  loop: "{{ apache_unlisted['conf-enabled'] }}"
+  notify: apache_restart
+
+- name: Remove configs
+  ansible.builtin.file:
+    path: "{{ apache_server_root }}/conf-available/{{ item }}"
     state: absent
-  with_items: '{{ apache_remove_confs }}'
+  loop: "{{ apache_remove_confs }}"
   notify: apache_restart
 
-
-- name: enable configurations
-  command: 'a2enconf {{ item }}'
-  args:
-    creates: '{{ apache_server_root }}/conf-enabled/{{ item }}.conf'
-  with_items: '{{ apache_enable_confs }}'
-  notify: apache_restart
-
-- name: list all enabled configurations
-  shell: 'ls -1 {{ apache_server_root }}/conf-enabled/ | sed -e "s/\..*$//"'
-  changed_when: False
-  always_run: True
-  register: apache_confs_enabled
-
-- name: disable other apache2 configurations
-  command: 'a2disconf {{ item }}'
-  args:
-    removes: '{{ apache_server_root }}/conf-enabled/{{ item }}.conf'
-  with_items: apache_confs_enabled.stdout_lines|difference(apache_enable_confs)|list
-  notify: apache_restart
-
-- name: set sites
-  copy:
-    src: '{{ item }}'
-    dest: '{{ apache_server_root }}/sites-available/{{ item }}'
+- name: Copy sites
+  ansible.builtin.copy:
+    src: "{{ item }}"
+    dest: "{{ apache_server_root }}/sites-available/{{ item }}"
     owner: root
     group: root
-    mode: 0644
-  with_items: '{{ apache_add_sites }}'
+    mode: "0644"
+  loop: "{{ apache_add_sites | difference(apache_remove_sites) }}"
   notify: apache_restart
 
-- name: remove sites
-  file:
-    path: '{{ apache_server_root }}/sites-available/{{ item }}'
+- name: Enable sites
+  ansible.builtin.command:
+    cmd: a2ensite {{ item }}.conf
+    creates: "{{ apache_server_root }}/sites-enabled/{{ item }}.conf"
+  loop: "{{ apache_wanted_sites }}"
+  notify: apache_restart
+
+- name: Disable the other sites
+  ansible.builtin.command:
+    cmd: a2dissite {{ item | quote }}.conf
+    removes: "{{ apache_server_root }}/sites-enabled/{{ item }}.conf"
+  loop: "{{ apache_unlisted['sites-enabled'] }}"
+  notify: apache_restart
+
+- name: Remove sites
+  ansible.builtin.file:
+    path: "{{ apache_server_root }}/sites-available/{{ item }}"
     state: absent
-  with_items: '{{ apache_remove_sites }}'
-
-- name: enable sites
-  command: 'a2ensite {{ item }}'
-  args:
-    creates: '{{ apache_server_root }}/sites-enabled/{{ item }}'
-  with_items: '{{ apache_enable_sites }}'
-  notify: apache_restart
-
-- name: list all enabled sites
-  shell: 'ls -1 {{ apache_server_root }}/sites-enabled/ | sed -e "s/\..*$//"'
-  changed_when: False
-  always_run: True
-  register: apache_sites_enabled
-
-- name: disable other sites
-  command: 'a2dissite {{ item }}'
-  args:
-    removes: '{{ apache_server_root }}/sites-enabled/{{ item }}'
-  with_items: apache_sites_enabled.stdout_lines|difference(apache_enable_sites)|list
-  notify: apache_restart
-
+  loop: "{{ apache_remove_sites }}"

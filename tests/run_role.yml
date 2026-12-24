@@ -1,0 +1,25 @@
+---
+- name: Run the role
+  ansible.builtin.command:
+    argv: "{{ [ansible_playbook_python | dirname ~ '/ansible-playbook', '--inventory', inventory_file,
+      playbook_dir ~ '/test.yml', '--extra-vars', role_vars | default({}) | to_json] + role_args | default([]) }}"
+  register: role_run
+  changed_when: false
+  failed_when: >-
+    (role_run.rc != 0) != (role_fails | default(false))
+    or role_message | default('') not in role_run.stdout
+    or (role_unchanged | default(false) and 'changed=0 ' not in role_run.stdout)
+    or '[DEPRECATION WARNING]' in role_run.stdout ~ role_run.stderr
+
+- name: Find what is enabled
+  ansible.builtin.find:
+    paths:
+      - /etc/apache2/mods-enabled
+      - /etc/apache2/conf-enabled
+      - /etc/apache2/sites-enabled
+    file_type: any
+  register: apache_enabled_files
+
+- name: Remember what is enabled
+  ansible.builtin.set_fact:
+    apache_enabled: "{{ apache_enabled_files.files | map(attribute='path') | map('relpath', '/etc/apache2') | sort }}"

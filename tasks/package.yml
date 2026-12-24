@@ -1,15 +1,23 @@
 ---
+- name: Stop when the removed apache_ppa_repo is set
+  ansible.builtin.fail:
+    msg: apache_ppa_repo is no longer supported. Use apache_repository instead; the README shows how.
+  when: apache_ppa_repo | default('', true) | length > 0
+  tags: always
 
-- name: add repository to install Apache from
-  apt_repository:
-    repo: '{{ apache_ppa_repo }}'
-    update_cache: yes
-  when: apache_ppa_repo != None
+- name: Add the repository to install Apache from
+  ansible.builtin.deb822_repository:
+    name: apache
+    uris: "{{ apache_repository.uris }}"
+    suites: "{{ apache_repository.suites }}"
+    components: "{{ apache_repository.components | default(omit) }}"
+    signed_by: "{{ apache_repository.signed_by | default(omit) }}"
+    install_python_debian: true
+  when: apache_repository | default({}, true) | length > 0
 
-- name: install packages
-  apt:
-    pkg: '{{ item }}'
-    state: installed
-    update_cache: yes
-    cache_valid_time: 3600
-  with_items: '{{ apache_packages }}'
+- name: Install the Apache packages
+  ansible.builtin.apt:
+    name: "{{ apache_packages }}"
+    state: present
+    update_cache: true
+    cache_valid_time: "{{ 0 if apache_repository else 3600 }}"

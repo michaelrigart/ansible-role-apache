@@ -1,6 +1,7 @@
 ---
-
-- name: apache_restart
-  service:
+- name: Restart Apache
+  listen: apache_restart
+  ansible.builtin.service:
     name: apache2
     state: restarted
+  when: apache2_service_state != 'stopped'

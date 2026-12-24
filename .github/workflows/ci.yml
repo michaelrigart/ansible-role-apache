@@ -1,0 +1,60 @@
+---
+name: CI
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+
+      - name: Install Ansible
+        run: pip install --requirement tests/requirements.txt
+
+      - name: Make the role available by name
+        run: |
+          mkdir -p ~/.ansible/roles
+          ln -s "$PWD" ~/.ansible/roles/michaelrigart.apache
+
+      - name: Check the syntax
+        run: |
+          ansible-playbook --syntax-check --inventory tests/inventory tests/test.yml tests/scenarios.yml 2>&1 | tee output.log
+          ! grep -F '[DEPRECATION WARNING]' output.log
+
+      - name: Lint
+        run: |
+          ansible-lint 2>&1 | tee output.log
+          ! grep -F '[DEPRECATION WARNING]' output.log
+
+  converge:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        image:
+          - ubuntu:24.04
+          - debian:13
+    container:
+      image: ${{ matrix.image }}
+      options: --init
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Run the role
+        run: tests/converge.sh

@@ -1,0 +1,30 @@
+---
+- name: Put something in the way
+  ansible.builtin.file:
+    path: /etc/apache2/mods-enabled/{{ item.file }}
+    src: "{{ item.src | default(omit) }}"
+    state: "{{ item.state }}"
+    mode: "{{ '0644' if item.state == 'touch' else omit }}"
+
+- name: List the other process model
+  ansible.builtin.include_tasks: run_role.yml
+  vars:
+    role_vars: "{{ with_event }}"
+    role_fails: true
+    role_message: "{{ item.error }}"
+
+- name: Load the modules
+  ansible.builtin.command: apache2ctl -M
+  register: loaded_modules
+  changed_when: false
+
+- name: Check that only the previous process model is on
+  ansible.builtin.assert:
+    that:
+      - model_files is subset(apache_enabled)
+      - loaded_modules.stdout | regex_findall('mpm_\\w+') == ['mpm_prefork_module']
+
+- name: Clear the way
+  ansible.builtin.file:
+    path: /etc/apache2/mods-enabled/{{ item.file }}
+    state: absent
