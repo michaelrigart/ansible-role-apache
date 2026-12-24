@@ -89,11 +89,11 @@ optionally `components` and `signed_by`. When set, `deb822_repository` writes
    `a2enmod` itself uses.
 2. Collect the process models (`mpm_event`, `mpm_prefork`, `mpm_worker`) that the list names or
    needs. More than one, such as `mpm_event` with `php8.3`, which needs `mpm_prefork`: the role
-   fails before it changes any module. Exactly one: switch off the other two. None: leave the
-   current one on, because Apache cannot start without one.
-3. Enable the listed modules and those from 1 with `a2enmod`. `cgi` counts as `cgid` when the
+   fails before it changes any module. Exactly one: the other two go off in step 3. None: leave
+   the current one on, because Apache cannot start without one.
+3. Switch off every other enabled module, except the dependencies from 1 and the process model.
+4. Enable the listed modules and those from 1 with `a2enmod`. `cgi` counts as `cgid` when the
    process model that will run is threaded, as in `a2enmod` itself (Decisions made without you, 1).
-4. Switch off every other enabled module, except the dependencies from 1 and the process model.
 
 The tools get `apache_server_root` as `APACHE_CONFDIR` (Decisions made without you, 3).
 
@@ -103,7 +103,8 @@ The add and remove lists hold exact file names, as today. The enable lists take 
 without `.conf`. A name in both the enable and the remove list counts as removed, so
 `apache_remove_sites: [000-default.conf]` works without also changing the default enable list. A
 real file where Apache expects a link cannot be switched off by Apache's tools, so the role fails
-on it instead of leaving it online silently.
+on it, before it changes any module, config or site, instead of leaving it online silently
+(Decisions made without you, 4).
 
 **Check mode.** On a host that already has Apache, `--check --tags configuration` names everything
 that would be switched off and changes nothing. The tag skips the package tasks, which cannot run
@@ -168,7 +169,9 @@ switching would break hosts that use `mod_php`.
 7. An enabled site in the remove list, still in the enable list, with nothing else to change: file
    and link are gone, Apache restarts and answers, and a second run changes nothing. The same, on
    its own, for a config.
-8. A real file in `sites-enabled` makes the role fail, and so does a real `.conf` in `mods-enabled`.
+8. An unlisted real file makes the role fail, the preview too, and everything that was on stays on:
+   the `.conf` of the process model that is on, of a module that has no `.conf` of its own, a config
+   and a site.
 9. `apache_ppa_repo` set: the role fails with the message. Blank: it passes.
 10. `apache_repository` set (Debian: `trixie-backports`), without `python3-debian` installed
     beforehand: the source is written and its packages are available in the same run.
@@ -207,6 +210,8 @@ switching would break hosts that use `mod_php`.
    - Taken: state them, as `apache` and `michaelrigart`; the rule accepts lower case only. The
      README's example, `MichaelRigart.apache` until now, takes the same name and says to use the one
      the role is installed under.
+   - This departs from decision 1 in the mandate, which keeps a public name and silences the rule.
+     Silencing it would leave the name to the folder. It was built (7416459) before it was recorded.
    - To reverse: remove both lines and skip the rule `role-name`.
 3. **Another `apache_server_root`.** Apache's tools work on `/etc/apache2` unless `APACHE_CONFDIR`
    names another folder, and the role never set it. It looked in one folder and switched things in
@@ -216,3 +221,12 @@ switching would break hosts that use `mod_php`.
    - Taken: set it, for all tasks that call the tools, because this change is what makes the old
      mistake take a site offline.
    - To reverse: remove `environment` from `tasks/main.yml`, scenario 13 and the README line.
+4. **When the role fails on a real file.** Apache's tools remove the link of a module and only then
+   stop at a real `.conf` beside it. With `mpm_event` on and a tuned, real `mpm_event.conf`, a run
+   with the defaults would end with no process model on, and Apache could not start again. For a
+   module that has no `.conf` of its own, the tools ignore a real one and report success.
+   - Options: look for the tools' message after each step; or look for real files first.
+   - Taken: look first, for modules, configs and sites together, and change none of them when one is
+     found. The preview then fails too. Unlisted modules now go off before the listed ones go on, so
+     that one step switches everything off.
+   - To reverse: remove the check and its scenario, and test each tool's output instead.
