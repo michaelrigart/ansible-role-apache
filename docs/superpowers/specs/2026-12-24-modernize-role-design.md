@@ -91,10 +91,9 @@ optionally `components` and `signed_by`. When set, `deb822_repository` writes
    needs. More than one, such as `mpm_event` with `php8.3`, which needs `mpm_prefork`: the role
    fails before it changes any module. None: leave the current one on, because Apache cannot start
    without one.
-3. Switch off every other enabled module, except the dependencies from 1 and a process model that
-   has to stay on or is replaced in step 4. A second model beside the wanted one goes off here.
-4. With exactly one process model from 2 that is not on: switch the current one off and that one
-   on. If that fails, switch the current one back on and fail (Decisions made without you, 5).
+3. Switch off every other enabled module, except the dependencies from 1 and the process models.
+4. With exactly one process model from 2 and another one on: switch the others off and that one on.
+   If that fails, switch the others back on and fail (Decisions made without you, 5).
 5. Enable the listed modules and those from 1 with `a2enmod`. `cgi` counts as `cgid` when the
    process model that will run is threaded, as in `a2enmod` itself (Decisions made without you, 1).
 
@@ -167,8 +166,8 @@ switching would break hosts that use `mod_php`.
    not, plus a module with an indirect dependency that is not listed: all of them are on, and a
    second run changes nothing. The host starts with `mpm_event` on beside the listed `mpm_prefork`:
    only `mpm_prefork` stays on.
-4. A module list without a process model keeps the current one; a listed module that needs
-   `mpm_prefork` switches to it.
+4. A module list without a process model keeps the current one, also when its `.conf` is a tuned
+   real file; a listed module that needs `mpm_prefork` switches to it.
 5. A list that needs two process models fails, and the enabled modules are the same as before.
 6. Names with and without `.conf` give the same result, without changes on a second run.
 7. An enabled site in the remove list, still in the enable list, with nothing else to change: file
@@ -188,10 +187,10 @@ switching would break hosts that use `mod_php`.
     while `mpm_event` is on.
 13. The same site on in `/etc/apache2` and in a second folder, with `apache_server_root` set to the
     second and the site not listed: it goes off in the second folder only.
-14. Two separate runs, each starting with `mpm_prefork` on and `mpm_event` listed: one with a
-    leftover real `mpm_event.conf`, which `a2enmod` refuses; one with an unlisted module linked from
-    another folder, which `a2dismod` refuses. Each fails with that tool's own error, only
-    `mpm_prefork` is on afterwards, and Apache accepts its configuration.
+14. Three separate runs, each starting with `mpm_prefork` on and `mpm_event` listed: one with a
+    leftover real `mpm_event.conf` and one with a leftover real `mpm_event.load`, which `a2enmod`
+    refuses; one with an unlisted module linked from another folder, which `a2dismod` refuses. Each
+    fails with that tool's own error, and Apache loads `mpm_prefork` and no other model afterwards.
 
 ## Risks
 
@@ -242,7 +241,7 @@ switching would break hosts that use `mod_php`.
      found. The preview then fails too.
    - To reverse: remove the check and its scenario, and test each tool's output instead.
 5. **A failed run keeps a process model on.** The up-front check cannot see everything that Apache's
-   tools refuse. `a2enmod` does not accept a leftover real `.conf` of the model it switches to, and
+   tools refuse. `a2enmod` does not accept a leftover real file of the model it switches to, and
    `a2dismod` fails on a module linked from another folder. A run that stops there with the old
    model already off leaves a host where Apache cannot start again.
    - Options: check for each known cause up front; or change the model after every other module is
