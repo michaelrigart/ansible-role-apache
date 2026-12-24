@@ -91,7 +91,8 @@ optionally `components` and `signed_by`. When set, `deb822_repository` writes
    needs. More than one, such as `mpm_event` with `php8.3`, which needs `mpm_prefork`: the role
    fails before it changes any module. Exactly one: switch off the other two. None: leave the
    current one on, because Apache cannot start without one.
-3. Enable the listed modules with `a2enmod`.
+3. Enable the listed modules with `a2enmod`. `cgi` counts as `cgid` when the process model that will
+   run is threaded, as in `a2enmod` itself (Decisions made without you, 1).
 4. Switch off every other enabled module, except the dependencies from 1 and the process model.
 
 **Configs and sites.** Copy the files, enable what is listed, switch off what is enabled but not
@@ -153,7 +154,8 @@ switching would break hosts that use `mod_php`.
 1. Default run: HTTP answers 200; `mpm_prefork` and `reqtimeout` are on and `mpm_event` is off.
 2. A site, a config and a module enabled by hand are switched off. Before that,
    `--check --tags configuration` names all three and leaves them on.
-3. `ssl` listed without `socache_shmcb`: both are on, and a second run changes nothing.
+3. `ssl` listed without `socache_shmcb`, and a module with an indirect dependency: all of them are
+   on, and a second run changes nothing.
 4. A module list without a process model keeps the current one; a listed module that needs
    `mpm_prefork` switches to it.
 5. A list that needs two process models fails, and the enabled modules are the same as before.
@@ -161,11 +163,13 @@ switching would break hosts that use `mod_php`.
 7. An enabled site in the remove list, still in the enable list, with nothing else to change: file
    and link are gone, Apache restarts and answers, and a second run changes nothing. The same, on
    its own, for a config.
-8. A real file in `sites-enabled` makes the role fail.
+8. A real file in `sites-enabled` makes the role fail, and so does a real `.conf` in `mods-enabled`.
 9. `apache_ppa_repo` set: the role fails with the message. Blank: it passes.
 10. `apache_repository` set (Debian: `trixie-backports`), without `python3-debian` installed
     beforehand: the source is written and its packages are available in the same run.
 11. Service set to `stopped` with a config change: Apache stays stopped.
+12. `cgi` listed: `cgi` is on with `mpm_prefork`, and `cgid` instead with `mpm_event`, also when the
+    list names no process model. A second run changes nothing.
 
 ## Risks
 
@@ -173,3 +177,22 @@ switching would break hosts that use `mod_php`.
   `--check`, which lists it beforehand.
 - **Debian changes the `# Depends:` lines or the tools' messages.** Scenarios 3 and 8 fail in CI.
 - **CI containers have no systemd.** Covered once per OS by hand before the PR (Done when 2).
+
+## Decisions made without you
+
+1. **`cgi` with a threaded process model.** With `mpm_event` or `mpm_worker` on, `a2enmod cgi`
+   enables `cgid` instead. `cgid` is then not in the list, so the role would switch it off again on
+   every run and CGI scripts would stop working, without an error.
+   - Options: fail with a message to list `cgid`; or treat `cgi` as `cgid` when the process model
+     that will run is threaded.
+   - Taken: treat it as `cgid`. Hosts that list `cgi` get `cgid` today and keep it, and failing
+     would break their upgrade for a name Apache's own tool accepts. The role settles it before it
+     enables anything, from the model it is about to use or, when none is listed, the current one:
+     `a2enmod` looks at the model that is on at that moment, and while the role switches there is
+     none.
+   - To reverse: remove the `cgi` rule from `vars/main.yml`, its scenario and its README line.
+2. **`role_name` and `namespace` in `meta/main.yml`.** Without them ansible-lint derives the role's
+   name from the checkout folder and fails in a folder with another name.
+   - Options: skip that lint rule, or state the names.
+   - Taken: state them, as `apache` and `michaelrigart`, the names the README's example already uses.
+   - To reverse: remove both lines and skip the rule `role-name`.
