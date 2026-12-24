@@ -91,9 +91,11 @@ optionally `components` and `signed_by`. When set, `deb822_repository` writes
    needs. More than one, such as `mpm_event` with `php8.3`, which needs `mpm_prefork`: the role
    fails before it changes any module. Exactly one: switch off the other two. None: leave the
    current one on, because Apache cannot start without one.
-3. Enable the listed modules with `a2enmod`. `cgi` counts as `cgid` when the process model that will
-   run is threaded, as in `a2enmod` itself (Decisions made without you, 1).
+3. Enable the listed modules and those from 1 with `a2enmod`. `cgi` counts as `cgid` when the
+   process model that will run is threaded, as in `a2enmod` itself (Decisions made without you, 1).
 4. Switch off every other enabled module, except the dependencies from 1 and the process model.
+
+The tools get `apache_server_root` as `APACHE_CONFDIR` (Decisions made without you, 3).
 
 **Configs and sites.** Copy the files, enable what is listed, switch off what is enabled but not
 listed, and delete the files in the remove lists last, so no enabled link is left without its file.
@@ -131,7 +133,9 @@ same script runs locally, so CI and local results mean the same.
    the enable list. Today that leaves a broken link behind.
 7. A config change no longer starts Apache on a host set to `stopped`.
 8. The enable lists for configs and sites take names with or without `.conf`.
-9. Ubuntu 12.04 to 16.04 and Ansible older than 2.21 are no longer supported.
+9. With another `apache_server_root`, modules, configs and sites are switched in that folder, no
+   longer in `/etc/apache2` (Decisions made without you, 3).
+10. Ubuntu 12.04 to 16.04 and Ansible older than 2.21 are no longer supported.
 
 `mpm_prefork` stays the default process model, because it still exists on both systems and
 switching would break hosts that use `mod_php`.
@@ -172,6 +176,8 @@ switching would break hosts that use `mod_php`.
     `cgid` with `mpm_event` and `mpm_worker` listed, and with no model listed while one of them is
     on. It is `cgi` with `mpm_prefork` listed, and when another listed module needs `mpm_prefork`
     while `mpm_event` is on.
+13. The same site on in `/etc/apache2` and in a second folder, with `apache_server_root` set to the
+    second and the site not listed: it goes off in the second folder only.
 
 ## Risks
 
@@ -201,3 +207,11 @@ switching would break hosts that use `mod_php`.
      README's example, `MichaelRigart.apache` until now, takes the same name and says to use the one
      the role is installed under.
    - To reverse: remove both lines and skip the rule `role-name`.
+3. **Another `apache_server_root`.** Apache's tools work on `/etc/apache2` unless `APACHE_CONFDIR`
+   names another folder, and the role never set it. It looked in one folder and switched things in
+   the other. With the lists enforced, an unlisted site in the second folder would switch off the
+   site of that name in `/etc/apache2`.
+   - Options: set `APACHE_CONFDIR`; or leave the variable half working and report it.
+   - Taken: set it, for all tasks that call the tools, because this change is what makes the old
+     mistake take a site offline.
+   - To reverse: remove `environment` from `tasks/main.yml`, scenario 13 and the README line.
