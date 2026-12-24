@@ -89,10 +89,12 @@ optionally `components` and `signed_by`. When set, `deb822_repository` writes
    `a2enmod` itself uses.
 2. Collect the process models (`mpm_event`, `mpm_prefork`, `mpm_worker`) that the list names or
    needs. More than one, such as `mpm_event` with `php8.3`, which needs `mpm_prefork`: the role
-   fails before it changes any module. Exactly one: the other two go off in step 3. None: leave
-   the current one on, because Apache cannot start without one.
-3. Switch off every other enabled module, except the dependencies from 1 and the process model.
-4. Enable the listed modules and those from 1 with `a2enmod`. `cgi` counts as `cgid` when the
+   fails before it changes any module. None: leave the current one on, because Apache cannot start
+   without one.
+3. Switch off every other enabled module, except the dependencies from 1 and the process models.
+4. With exactly one process model from 2: switch the other two off and that one on. If that fails,
+   switch the previous one back on and fail (Decisions made without you, 5).
+5. Enable the listed modules and those from 1 with `a2enmod`. `cgi` counts as `cgid` when the
    process model that will run is threaded, as in `a2enmod` itself (Decisions made without you, 1).
 
 The tools get `apache_server_root` as `APACHE_CONFDIR` (Decisions made without you, 3).
@@ -184,6 +186,9 @@ switching would break hosts that use `mod_php`.
     while `mpm_event` is on.
 13. The same site on in `/etc/apache2` and in a second folder, with `apache_server_root` set to the
     second and the site not listed: it goes off in the second folder only.
+14. With `mpm_prefork` on and `mpm_event` listed, a leftover real `mpm_event.conf` that `a2enmod`
+    refuses, and then an unlisted module linked from another folder that `a2dismod` cannot switch
+    off: the role fails, and `mpm_prefork` is still on.
 
 ## Risks
 
@@ -222,6 +227,8 @@ switching would break hosts that use `mod_php`.
    - Options: set `APACHE_CONFDIR`; or leave the variable half working and report it.
    - Taken: set it, for all tasks that call the tools, because this change is what makes the old
      mistake take a site offline.
+   - Decision 3 in the mandate only reports an old bug that does not break "Done when". This one was
+     harmless until the lists were enforced, so leaving it would make this change cause an outage.
    - To reverse: remove `environment` from `tasks/main.yml`, scenario 13 and the README line.
 4. **When the role fails on a real file.** Apache's tools remove the link of a module and only then
    stop at a real `.conf` beside it. With `mpm_event` on and a tuned, real `mpm_event.conf`, a run
@@ -229,6 +236,13 @@ switching would break hosts that use `mod_php`.
    module that has no `.conf` of its own, the tools ignore a real one and report success.
    - Options: look for the tools' message after each step; or look for real files first.
    - Taken: look first, for modules, configs and sites together, and change none of them when one is
-     found. The preview then fails too. Unlisted modules now go off before the listed ones go on, so
-     that one step switches everything off.
+     found. The preview then fails too.
    - To reverse: remove the check and its scenario, and test each tool's output instead.
+5. **A process model is always on.** The up-front check cannot see everything that Apache's tools
+   refuse. `a2enmod` does not accept a leftover real `.conf` of the model it switches to, and
+   `a2dismod` fails on a module linked from another folder. A run that stops there with the old
+   model already off leaves a host where Apache cannot start again.
+   - Options: check for each known cause up front; or change the model after every other module is
+     off, and bring the old one back when the change fails.
+   - Taken: the second. It holds for causes nobody listed, and the rule is in one place.
+   - To reverse: merge the block in `tasks/configuration.yml` into the two steps around it.
