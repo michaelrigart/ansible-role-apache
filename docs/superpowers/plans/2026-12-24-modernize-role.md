@@ -69,9 +69,11 @@ checkout. In the sandbox, `ANSIBLE_HOME` and `ANSIBLE_LOCAL_TEMP` point into the
   `pip install -c tests/requirements.txt ansible-core`, links the checkout as
   `michaelrigart.apache` in a temporary `ANSIBLE_ROLES_PATH`, then runs `test.yml`, `test.yml`
   again (must report `changed=0`) and `scenarios.yml`. Any `[DEPRECATION WARNING]` fails it.
-- `tests/run_role.yml`: a task file. Takes `role_vars` (dictionary, default `{}`) and `role_args`
-  (list, default `[]`). Runs `ansible-playbook` on `test.yml` with them, never fails by itself on a
-  failing role, but does fail on `[DEPRECATION WARNING]`. Sets:
+- `tests/run_role.yml`: a task file. Takes `role_vars` (dictionary, default `{}`), `role_args` (list,
+  default `[]`), `role_fails` (default `false`) and `role_unchanged` (default `false`). Runs
+  `ansible-playbook` on `test.yml` with them. Fails when the exit code does not match `role_fails`,
+  when `role_unchanged` is true and the recap does not say `changed=0`, and on any
+  `[DEPRECATION WARNING]`. Every second run in a play uses `role_unchanged: true`. Sets:
   - `role_run`: `rc`, `stdout`, `stderr` of that run
   - `apache_enabled`: sorted paths below `/etc/apache2` in `mods-enabled`, `conf-enabled` and
     `sites-enabled`, such as `mods-enabled/ssl.load`
@@ -83,9 +85,9 @@ checkout. In the sandbox, `ANSIBLE_HOME` and `ANSIBLE_LOCAL_TEMP` point into the
 
 | Play | Run with | Assert |
 |---|---|---|
-| Reject the old repository variable | `apache_ppa_repo: ppa:ondrej/apache2` | `rc != 0`; `apache_repository` in the output; `/etc/apt/sources.list.d` unchanged |
-| Accept a blank old repository variable | `apache_ppa_repo: ''` | `rc == 0` |
-| Install from an extra repository (Debian only) | first remove `python3-debian`; then `apache_repository` with `uris: http://deb.debian.org/debian`, `suites: trixie-backports`, `components: main`, `signed_by: /usr/share/keyrings/debian-archive-keyring.gpg` | `rc == 0`; `apache.sources` exists; `apt-cache policy` lists `trixie-backports/main`; a second run has `changed=0` |
+| Reject the old repository variable | `apache_ppa_repo: ppa:ondrej/apache2` | fails; `apache_repository` in the output; `/etc/apt/sources.list.d` unchanged |
+| Accept a blank old repository variable | `apache_ppa_repo: ''` | succeeds |
+| Install from an extra repository (Debian only) | first remove `python3-debian`; then `apache_repository` with `uris: http://deb.debian.org/debian`, `suites: trixie-backports`, `components: main`, `signed_by: /usr/share/keyrings/debian-archive-keyring.gpg` | `apache.sources` exists; `apt-cache policy` lists `trixie-backports/main`; a second run has `changed=0` |
 
 - [ ] **Step 2: Run it on both systems.** Expected: FAIL at the first run, because `include` was
   removed.
@@ -128,17 +130,17 @@ checkout. In the sandbox, `ANSIBLE_HOME` and `ANSIBLE_LOCAL_TEMP` point into the
 | Apply the defaults | nothing | HTTP 200 on `http://localhost/`; `mpm_prefork` and `reqtimeout` on, `mpm_event` off |
 | Switch off what is not listed | enable site `hand`, config `hand-conf` and module `cgid` by hand; run with `--check --tags configuration`, then without | preview: `(item=hand)`, `(item=hand-conf)` and `(item=cgid)` in the output and all three still on; then all three off |
 | Keep the dependencies of a listed module | the default modules plus `ssl` | `ssl` and `socache_shmcb` on; second run `changed=0` |
-| Keep the process model when none is listed | the default modules without `mpm_prefork` | `mpm_prefork` still on; HTTP 200 |
-| Follow the process model a module needs | switch to `mpm_event` first; then `needs_prefork` (a file in `mods-available` holding `# Depends: mpm_prefork`) listed without a process model | `needs_prefork` and `mpm_prefork` on, `mpm_event` off; second run `changed=0` |
-| Switch off a module with its process model | from there, the defaults with `mpm_event` for `mpm_prefork` | `rc == 0`; `needs_prefork` and `mpm_prefork` off, `mpm_event` on |
-| Reject two process models | `mpm_event` and `needs_prefork` listed | `rc != 0`; both names in the message; `apache_enabled` the same as before |
-| Reject a misspelled module | the defaults plus `no_such_module`, with `cgid` enabled by hand first | `rc != 0`; `cgid` still on |
+| Keep the process model when none is listed | switch to `mpm_event` first; then the default modules without a process model | `mpm_event` still on, `mpm_prefork` off; HTTP 200 |
+| Follow the process model a module needs | from there, `needs_prefork` (a file in `mods-available` holding `# Depends: mpm_prefork`) listed without a process model | `needs_prefork` and `mpm_prefork` on, `mpm_event` off; second run `changed=0` |
+| Switch off a module with its process model | from there, the defaults with `mpm_event` for `mpm_prefork` | `needs_prefork` and `mpm_prefork` off, `mpm_event` on |
+| Reject two process models | `mpm_event` and `needs_prefork` listed | fails; both names in the message; `apache_enabled` the same as before |
+| Reject a misspelled module | with `mpm_event` on and `cgid` enabled by hand: the defaults (so `mpm_prefork`) plus `no_such_module` | fails; the name in the message; `apache_enabled` the same as before |
 | Accept names with and without the suffix | sites `[000-default]`, configs `[charset.conf, security]` | those three on, the other default configs off; second run `changed=0` |
 | Add and remove a site | `apache_add_sites: [extra.conf]` with it listed and only `--tags configuration`; then the same enable list with `apache_remove_sites: [extra.conf]` and no add list | first: `extra.conf` on and served; then: file and link gone, a new process id in `/run/apache2/apache2.pid`, HTTP 200, second run `changed=0` |
-| Remove a config | the same for `apache_remove_confs`, with a config created and enabled by hand | file and link gone, new process id, second run `changed=0` |
-| Accept empty lists | `apache_enable_confs: []`, `apache_enable_sites: []` | `rc == 0`; nothing in `conf-enabled` or `sites-enabled` |
-| Reject a real file | an empty regular file `real.conf` in `sites-enabled` and in `sites-available` | `rc != 0`; `not a symbolic link` in the output; the file is still there. Delete both afterwards |
-| Leave a stopped service stopped | `apache2_service_state: stopped`, `apache_enable_confs: [charset]` | `changed` above 0; nothing listens on port 80 |
+| Remove a config | the same for `apache_remove_confs`, with a config created and enabled by hand | file and link gone, a new process id, HTTP 200, second run `changed=0` |
+| Accept empty lists | `apache_enable_confs: []`, `apache_enable_sites: []` | nothing in `conf-enabled` or `sites-enabled` |
+| Reject a real file | an empty regular file `real.conf` in `sites-enabled` and in `sites-available` | fails; `not a symbolic link` in the output; the file is still there. Delete both afterwards |
+| Leave a stopped service stopped | first the defaults with `apache_enable_confs: []` and `apache2_service_state: stopped`; then the same with `[charset]` | `conf-enabled/charset.conf` on; nothing listens on port 80 |
 
   `tests/files/extra.conf` is a virtual host on `*:80` with `ServerName extra.test` and
   `Redirect 410 /extra`. The test requests `/extra` with the header `Host: extra.test` and expects
@@ -147,24 +149,31 @@ checkout. In the sandbox, `ANSIBLE_HOME` and `ANSIBLE_LOCAL_TEMP` point into the
 - [ ] **Step 2: Run it on both systems.** Expected: FAIL at the first run, on `mpm_prefork`.
 - [ ] **Step 3: Rewrite `tasks/configuration.yml`** in the order the spec gives under "Modules" and
   "Configs and sites", and add `reqtimeout` to the default modules. Commands keep `creates` and
-  `removes`, so `--check` stays exact. What a listed module depends on comes from this read-only
-  task (`check_mode: false`, `changed_when: false`, `removes` on the `mods-available` folder):
+  `removes`, so `--check` stays exact. This read-only task comes first (`check_mode: false`,
+  `changed_when: false`, `removes` on the `mods-available` folder). It lists what the listed modules
+  depend on, and fails on a module that does not exist before anything is switched. In a preview it
+  does not fail, because the package that brings the module may not be installed yet.
 
 ```sh
+missing=0
 deps() {
-  for mod in $(sed -n 's/^# Depends: //p' "{{ apache_server_root }}/mods-available/$1.load"); do
+  if [ ! -e "$available/$1.load" ]; then
+    echo "Module $1 does not exist" >&2
+    missing=1
+    return
+  fi
+  for mod in $(sed -n 's/^# Depends: //p' "$available/$1.load"); do
     echo "$mod"
     deps "$mod"
   done
 }
-for mod in {{ apache_enable_mods | map('quote') | join(' ') }}; do deps "$mod"; done
 ```
 
   The enabled names come from `ansible.builtin.find` (`*.load` or `*.conf`, `file_type: any`). The
   three tasks that switch off fail on a non-zero exit or on `not a symbolic link` in stderr.
 - [ ] **Step 4: Run it on both systems.** Expected: PASS, exit 0.
 - [ ] **Step 5: Revert check.** In a copy, break one rule at a time and see its play fail: the
-  dependency exception, the conflict stop, the `.conf` handling, remove-wins, the `not a symbolic
+  dependency exception, the conflict stop, the missing-module stop, the `.conf` handling, remove-wins, the `not a symbolic
   link` condition, the handler's `stopped` condition, the cache refresh.
 - [ ] **Step 6: Lint and commit** ("Enforce the module, config and site lists").
 
@@ -179,7 +188,8 @@ for mod in {{ apache_enable_mods | map('quote') | join(' ') }}; do deps "$mod"; 
   `persist-credentials: false` on checkout.
   - Job `lint` on `ubuntu-24.04`: Python 3.13, `pip install -r tests/requirements.txt`, link the
     role into `~/.ansible/roles/michaelrigart.apache`, `ansible-playbook --syntax-check` on both
-    playbooks (fails on `[DEPRECATION WARNING]`, with `pipefail`), `ansible-lint`.
+    playbooks, `ansible-lint`. Both steps keep the command's exit code and also fail on
+    `[DEPRECATION WARNING]` in its output.
   - Job `converge` on `ubuntu-24.04`, `fail-fast: false`, with `container:` from a matrix of the two
     images: checkout, then `tests/converge.sh`.
 - [ ] **Step 2: Check it locally.** `ansible-lint` passes with the workflow in the tree. Run the
@@ -201,5 +211,17 @@ for mod in {{ apache_enable_mods | map('quote') | join(' ') }}; do deps "$mod"; 
   variable the README names exists in the role.
 - [ ] **Step 3: Accept under systemd.** Run `tests/converge.sh` once on each system in a container
   whose first process is systemd. Expected: exit 0.
-- [ ] **Step 4: Commit** ("Document the role for current Ansible"). The final commit before the PR
-  sets the spec and this plan to `Implemented` with the PR reference.
+- [ ] **Step 4: Commit** ("Document the role for current Ansible").
+
+### Task 5: Review, PR and CI
+
+**Depends on:** Tasks 1 to 4.
+
+- [ ] **Step 1: Review.** The whole-branch review, its fixes, then the pre-merge review of
+  `origin/master...feat/modernize` until it approves.
+- [ ] **Step 2: Open the PR** with base `master`. Without access, or with Actions switched off, park
+  that step as the mandate says.
+- [ ] **Step 3: Verify CI on GitHub.** The `lint` job and both `converge` jobs are green on the PR's
+  head. A failure is fixed in the workflow or the test script, and reviewed again.
+- [ ] **Step 4: Close the records.** Set the spec and this plan to `Implemented` with the PR
+  reference, get that commit reviewed, and check that CI is green on it too.
