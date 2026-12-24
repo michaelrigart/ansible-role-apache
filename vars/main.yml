@@ -4,6 +4,9 @@ apache_mpms:
   - mpm_prefork
   - mpm_worker
 apache_wanted_mpms: "{{ apache_mpms | intersect(apache_enable_mods + apache_mods_required.stdout_lines) | sort }}"
+apache_prefork: "{{ 'mpm_prefork' in apache_wanted_mpms or (not apache_wanted_mpms and
+  'mpm_prefork.load' in apache_mods_enabled.files | map(attribute='path') | map('basename')) }}"
+apache_wanted_mods: "{{ apache_enable_mods | map('regex_replace', '^cgi$', 'cgi' if apache_prefork else 'cgid') }}"
 apache_wanted_confs: "{{ apache_enable_confs | map('regex_replace', '\\.conf$', '')
   | difference(apache_remove_confs | map('regex_replace', '\\.conf$', '')) }}"
 apache_wanted_sites: "{{ apache_enable_sites | map('regex_replace', '\\.conf$', '')

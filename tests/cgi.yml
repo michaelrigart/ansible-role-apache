@@ -1,0 +1,16 @@
+---
+- name: List cgi
+  ansible.builtin.include_tasks: run_role.yml
+  vars:
+    role_vars: "{{ with_cgi }}"
+
+- name: Check that the right one is on
+  ansible.builtin.assert:
+    that:
+      - apache_enabled | select('match', 'mods-enabled/cgid?\\.load') | list == ['mods-enabled/' ~ item.expected ~ '.load']
+
+- name: Apply the same list again
+  ansible.builtin.include_tasks: run_role.yml
+  vars:
+    role_vars: "{{ with_cgi }}"
+    role_unchanged: true

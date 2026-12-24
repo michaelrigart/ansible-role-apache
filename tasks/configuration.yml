@@ -35,13 +35,6 @@
   failed_when: apache_mpms_disabled.rc != 0 or 'not a symbolic link' in apache_mpms_disabled.stderr
   notify: apache_restart
 
-- name: Enable modules
-  ansible.builtin.command:
-    cmd: a2enmod {{ item }}
-    creates: "{{ apache_server_root }}/mods-enabled/{{ item }}.load"
-  loop: "{{ apache_enable_mods }}"
-  notify: apache_restart
-
 - name: List the enabled modules
   ansible.builtin.find:
     paths: "{{ apache_server_root }}/mods-enabled"
@@ -49,12 +42,19 @@
     file_type: any
   register: apache_mods_enabled
 
+- name: Enable modules
+  ansible.builtin.command:
+    cmd: a2enmod {{ item }}
+    creates: "{{ apache_server_root }}/mods-enabled/{{ item }}.load"
+  loop: "{{ apache_wanted_mods }}"
+  notify: apache_restart
+
 - name: Disable the other modules
   ansible.builtin.command:
     cmd: a2dismod -f {{ item }}
     removes: "{{ apache_server_root }}/mods-enabled/{{ item }}.*"
   loop: "{{ apache_mods_enabled.files | map(attribute='path') | map('basename') | map('splitext') | map('first')
-    | unique | difference(apache_enable_mods + apache_mods_required.stdout_lines + apache_mpms) }}"
+    | unique | difference(apache_wanted_mods + apache_mods_required.stdout_lines + apache_mpms) }}"
   register: apache_mods_disabled
   failed_when: apache_mods_disabled.rc != 0 or 'not a symbolic link' in apache_mods_disabled.stderr
   notify: apache_restart

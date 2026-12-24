@@ -39,6 +39,8 @@ The three `apache_enable_*` lists are complete: **whatever is not in them is swi
 - List at most one process model (`mpm_event`, `mpm_prefork` or `mpm_worker`). If you list none, the
   current one stays. The role fails, without changing a module, when the listed modules need
   different ones.
+- `cgi` stands for `cgid` when the process model is `mpm_event` or `mpm_worker`, as in Apache's own
+  tools.
 - Configs and sites can be listed with or without `.conf`. The add and remove lists take exact file
   names.
 - A config or site that is in both the enable and the remove list is removed.

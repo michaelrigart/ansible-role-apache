@@ -235,6 +235,23 @@
         role_vars: "{{ without_model }}"
         role_unchanged: true
 
+- name: Choose between cgi and cgid
+  hosts: all
+  become: true
+  vars_files: ../defaults/main.yml
+  vars:
+    with_cgi:
+      apache_enable_mods: "{{ apache_enable_mods | difference(['mpm_prefork']) + ['cgi'] + item.mods }}"
+  tasks:
+    - name: List cgi with each way to choose a process model
+      ansible.builtin.include_tasks: cgi.yml
+      loop:
+        - { mods: [mpm_prefork], expected: cgi }
+        - { mods: [mpm_worker], expected: cgid }
+        - { mods: [], expected: cgid }
+        - { mods: [mpm_event], expected: cgid }
+        - { mods: [needs_prefork], expected: cgi }
+
 - name: Switch off a module with its process model
   hosts: all
   become: true
