@@ -3,7 +3,7 @@
 > **For agentic workers:** run this plan in the line's checkout with the `plan-run` skill. Steps use
 > checkbox (`- [ ]`) syntax for tracking.
 
-**Status:** In progress
+**Status:** Implemented — <https://github.com/michaelrigart/ansible-role-apache/pull/1>
 
 **Goal:** The role converges on Ubuntu 24.04 and Debian 13 with ansible-core 2.21, and CI proves it.
 
@@ -81,7 +81,7 @@ checkout. In the sandbox, `ANSIBLE_HOME` and `ANSIBLE_LOCAL_TEMP` point into the
 - `tests/test.yml`: one play, `hosts: all`, `become: true`, role `michaelrigart.apache`.
 - `tests/inventory`: `localhost ansible_connection=local`.
 
-- [ ] **Step 1: Write the harness and the scenarios for the packages** in `tests/scenarios.yml`,
+- [x] **Step 1: Write the harness and the scenarios for the packages** in `tests/scenarios.yml`,
   one play each, all with `role_args: [--tags, package]`:
 
 | Play | Run with | Assert |
@@ -90,9 +90,9 @@ checkout. In the sandbox, `ANSIBLE_HOME` and `ANSIBLE_LOCAL_TEMP` point into the
 | Accept a blank old repository variable | `apache_ppa_repo: ''` | succeeds |
 | Install from an extra repository (Debian only) | first remove `python3-debian`; then `apache_repository` with `uris: http://deb.debian.org/debian`, `suites: trixie-backports`, `components: main`, `signed_by: /usr/share/keyrings/debian-archive-keyring.gpg` | `apache.sources` exists; `apt-cache policy` lists `trixie-backports/main`; a second run has `changed=0` |
 
-- [ ] **Step 2: Run it on both systems.** Expected: FAIL at the first run, because `include` was
+- [x] **Step 2: Run it on both systems.** Expected: FAIL at the first run, because `include` was
   removed.
-- [ ] **Step 3: Rewrite the package side.**
+- [x] **Step 3: Rewrite the package side.**
   - `tasks/main.yml`: `import_tasks` for both files with their tags, then the service task.
   - `tasks/package.yml`: the `apache_ppa_repo` guard (`ansible.builtin.fail`, first task);
     `ansible.builtin.deb822_repository` named `apache` with `install_python_debian: true`, when
@@ -104,10 +104,10 @@ checkout. In the sandbox, `ANSIBLE_HOME` and `ANSIBLE_LOCAL_TEMP` point into the
   - `meta/main.yml`: as "Metadata" in the spec.
   - `tasks/configuration.yml`: current syntax only (loops, module names, booleans, `check_mode`), no
     new behaviour yet.
-- [ ] **Step 4: Run it on both systems.** Expected: FAIL, now at `a2enmod mpm_prefork` with "cannot
+- [x] **Step 4: Run it on both systems.** Expected: FAIL, now at `a2enmod mpm_prefork` with "cannot
   proceed due to conflicts", which is Task 2's first failing test. Then run `scenarios.yml` alone in
   a fresh container of each system, with the commands `converge.sh` uses. Expected: PASS.
-- [ ] **Step 5: Lint and commit** ("Rewrite the package tasks for ansible-core 2.21", with the
+- [x] **Step 5: Lint and commit** ("Rewrite the package tasks for ansible-core 2.21", with the
   harness in a commit of its own before it).
 
 ### Task 2: Modules, configs and sites
@@ -134,7 +134,7 @@ checkout. In the sandbox, `ANSIBLE_HOME` and `ANSIBLE_LOCAL_TEMP` point into the
 - `apache_unlisted`: per folder (`mods-enabled`, `conf-enabled`, `sites-enabled`) the names that are
   on and not wanted; the process models only when one is wanted
 
-- [ ] **Step 1: Write the scenarios,** one play each, in this order:
+- [x] **Step 1: Write the scenarios,** one play each, in this order:
 
 | Play | Run with | Assert |
 |---|---|---|
@@ -160,8 +160,8 @@ checkout. In the sandbox, `ANSIBLE_HOME` and `ANSIBLE_LOCAL_TEMP` point into the
   `Redirect 410 /extra`. The test requests `/extra` with the header `Host: extra.test` and expects
   410, which no other site answers.
 
-- [ ] **Step 2: Run it on both systems.** Expected: FAIL at the first run, on `mpm_prefork`.
-- [ ] **Step 3: Rewrite `tasks/configuration.yml`** in the order the spec gives under "Modules" and
+- [x] **Step 2: Run it on both systems.** Expected: FAIL at the first run, on `mpm_prefork`.
+- [x] **Step 3: Rewrite `tasks/configuration.yml`** in the order the spec gives under "Modules" and
   "Configs and sites", and add `reqtimeout` to the default modules. Commands keep `creates` and
   `removes`, so `--check` stays exact. This read-only task comes first (`check_mode: false`,
   `changed_when: false`, `removes` on the `mods-available` folder). It lists what the listed modules
@@ -187,13 +187,13 @@ exit "$missing"
   `apache_unlisted`. The process model changes in one shell command, after every other unlisted
   module is off: the replaced ones off, the wanted one on, and when that fails the replaced ones on
   again and exit 1.
-- [ ] **Step 4: Run it on both systems.** Expected: PASS, exit 0.
-- [ ] **Step 5: Revert check.** In a copy, break one rule at a time and see its play fail: the
+- [x] **Step 4: Run it on both systems.** Expected: PASS, exit 0.
+- [x] **Step 5: Revert check.** In a copy, break one rule at a time and see its play fail: the
   dependency exception, direct and indirect, the conflict stop, the missing-module stop, the
   real-file stop (missing, and too late), bringing the process model back, the `.conf` handling,
   remove-wins with exact names, a file in both the add and the remove list, the configuration
   folder, the preview, the `cgi` rule, the handler's `stopped` condition, the cache refresh.
-- [ ] **Step 6: Lint and commit** ("Enforce the module, config and site lists").
+- [x] **Step 6: Lint and commit** ("Enforce the module, config and site lists").
 
 ### Task 3: CI workflow
 
@@ -201,7 +201,7 @@ exit "$missing"
 
 **Files:** Create `.github/workflows/ci.yml`.
 
-- [ ] **Step 1: Write the workflow.** On `pull_request`, `permissions: contents: read`, both actions
+- [x] **Step 1: Write the workflow.** On `pull_request`, `permissions: contents: read`, both actions
   pinned to the commits in the spec with the version as a trailing comment, and
   `persist-credentials: false` on checkout.
   - Job `lint` on `ubuntu-24.04`: Python 3.13, `pip install -r tests/requirements.txt`, link the
@@ -211,9 +211,9 @@ exit "$missing"
   - Job `converge` on `ubuntu-24.04`, `fail-fast: false`, with `container:` from a matrix of the two
     images and `options: --init`, so stopped Apache processes are cleaned up: checkout, then
     `tests/converge.sh`.
-- [ ] **Step 2: Check it locally.** `ansible-lint` passes with the workflow in the tree. Run the
+- [x] **Step 2: Check it locally.** `ansible-lint` passes with the workflow in the tree. Run the
   `lint` job's commands as written in a `python:3.13` container on a fresh clone. Expected: exit 0.
-- [ ] **Step 3: Commit** ("Run lint, syntax check and the role in CI").
+- [x] **Step 3: Commit** ("Run lint, syntax check and the role in CI").
 
 ### Task 4: README and acceptance
 
@@ -221,26 +221,26 @@ exit "$missing"
 
 **Files:** Modify `README.md`, and the spec and this plan for their status.
 
-- [ ] **Step 1: Rewrite the README** with: supported systems and Ansible version; every variable in
+- [x] **Step 1: Rewrite the README** with: supported systems and Ansible version; every variable in
   `defaults/main.yml`, with `apache_repository` shown by the Debian backports example the tests use;
   how the enable, add and remove lists work; an "Upgrading" section that holds every item under
   "Behaviour that changes" in the spec, opens with the `--check --tags configuration` preview, and
   warns about an unlisted `php8.3` serving PHP source.
-- [ ] **Step 2: Check it.** Every key in `defaults/main.yml` appears in the README, and every
+- [x] **Step 2: Check it.** Every key in `defaults/main.yml` appears in the README, and every
   variable the README names exists in the role.
-- [ ] **Step 3: Accept under systemd.** Run `tests/converge.sh` once on each system in a container
+- [x] **Step 3: Accept under systemd.** Run `tests/converge.sh` once on each system in a container
   whose first process is systemd. Expected: exit 0.
-- [ ] **Step 4: Commit** ("Document the role for current Ansible").
+- [x] **Step 4: Commit** ("Document the role for current Ansible").
 
 ### Task 5: Review, PR and CI
 
 **Depends on:** Tasks 1 to 4.
 
-- [ ] **Step 1: Review.** The whole-branch review, its fixes, then the pre-merge review of
+- [x] **Step 1: Review.** The whole-branch review, its fixes, then the pre-merge review of
   `origin/master...feat/modernize` until it approves.
-- [ ] **Step 2: Open the PR** with base `master`. Without access, or with Actions switched off, park
+- [x] **Step 2: Open the PR** with base `master`. Without access, or with Actions switched off, park
   that step as the mandate says.
-- [ ] **Step 3: Verify CI on GitHub.** The `lint` job and both `converge` jobs are green on the PR's
+- [x] **Step 3: Verify CI on GitHub.** The `lint` job and both `converge` jobs are green on the PR's
   head. A failure is fixed in the workflow or the test script, and reviewed again.
-- [ ] **Step 4: Close the records.** Set the spec and this plan to `Implemented` with the PR
+- [x] **Step 4: Close the records.** Set the spec and this plan to `Implemented` with the PR
   reference, get that commit reviewed, and check that CI is green on it too.
