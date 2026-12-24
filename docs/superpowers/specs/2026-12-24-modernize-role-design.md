@@ -239,13 +239,15 @@ switching would break hosts that use `mod_php`.
    - Taken: look first, for modules, configs and sites together, and change none of them when one is
      found. The preview then fails too.
    - To reverse: remove the check and its scenario, and test each tool's output instead.
-5. **A process model is always on.** The up-front check cannot see everything that Apache's tools
+5. **A failed run keeps a process model on.** The up-front check cannot see everything that Apache's tools
    refuse. `a2enmod` does not accept a leftover real `.conf` of the model it switches to, and
    `a2dismod` fails on a module linked from another folder. A run that stops there with the old
    model already off leaves a host where Apache cannot start again.
    - Options: check for each known cause up front; or change the model after every other module is
      off, and bring the old one back when the change fails.
    - Taken: the second. It holds for causes nobody listed, and the rule is in one place. Off, on and
-     back are one command on the host, so losing the connection does not come between them. The
-     limit: a host that goes down in that moment has no model on. The next run switches it on.
+     back are one command on the host, which keeps the gap to a fraction of a second.
+   - The limit, accepted: when the host goes down or the connection drops in that gap, no model may
+     be on. Apache keeps running until its next restart, and the next run switches the model on.
+     Detaching the command from the connection would cost more than this is worth.
    - To reverse: split the task "Change the process model" over the steps around it.
