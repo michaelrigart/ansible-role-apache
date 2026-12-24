@@ -118,13 +118,15 @@ checkout. In the sandbox, `ANSIBLE_HOME` and `ANSIBLE_LOCAL_TEMP` point into the
 - Modify: `tasks/main.yml` (`APACHE_CONFDIR` around the import), `tasks/configuration.yml`,
   `defaults/main.yml`, `tests/scenarios.yml`
 - Create: `vars/main.yml`, `tests/files/extra.test.conf`, `tests/real_file.yml`,
-  `tests/cgi.yml`
+  `tests/cgi.yml`, `tests/failed_switch.yml`
 
 **Interfaces (produced), all internal, in `vars/main.yml`:**
 - `apache_mpms`: `[mpm_event, mpm_prefork, mpm_worker]`
 - `apache_wanted_mpms`: those of `apache_mpms` that are listed or that a listed module needs
-- `apache_prefork`: whether `mpm_prefork` is the model that will run: the wanted one or, when none is
-  wanted, the enabled one
+- `apache_current_mpms`: the process models that are on before the role changes anything
+- `apache_replaced_mpms`: those that make way for a wanted model that is not on yet, else empty
+- `apache_prefork`: whether `mpm_prefork` is the model that will run: the wanted one or, when none
+  is wanted, the current one
 - `apache_wanted_mods`: `apache_enable_mods` and what they depend on, with `cgid` for `cgi` unless
   `apache_prefork`
 - `apache_wanted_confs`, `apache_wanted_sites`: the enable list minus the exact file names in the
@@ -137,11 +139,11 @@ checkout. In the sandbox, `ANSIBLE_HOME` and `ANSIBLE_LOCAL_TEMP` point into the
 | Play | Run with | Assert |
 |---|---|---|
 | Apply the defaults | nothing | HTTP 200 on `http://localhost/`; `mpm_prefork` and `reqtimeout` on, `mpm_event` off |
-| Switch off what is not listed | enable site `hand`, config `hand-conf` and module `cgid` by hand; run with `--check --tags configuration`, then without | preview: `hand`, `hand-conf` and `cgid` each reported as `changed` and all three still on; then all three off |
-| Keep the dependencies of a listed module | `ssl` on by hand without its dependency; the default modules plus `ssl` and `lbmethod_byrequests` | `ssl`, `socache_shmcb`, `lbmethod_byrequests` and the indirect `slotmem_shm` on; second run `changed=0` |
+| Switch off what is not listed | enable sites `hand` and `Hand`, config `hand-conf` and module `cgid` by hand; run with `--check --tags configuration`, then without | preview: `hand`, `Hand`, `hand-conf` and `cgid` each reported as `changed` and all still on; then all off |
+| Keep the dependencies of a listed module | `ssl` on by hand without its dependency, and `mpm_event` beside `mpm_prefork`; the default modules plus `ssl` and `lbmethod_byrequests` | `ssl`, `socache_shmcb`, `lbmethod_byrequests` and the indirect `slotmem_shm` on, `mpm_event` off; second run `changed=0` |
 | Keep the process model when none is listed | switch to `mpm_event` first; then the default modules without a process model | `mpm_event` still on, `mpm_prefork` off; HTTP 200 |
 | Follow the process model a module needs | from there, `needs_prefork` (a file in `mods-available` holding `# Depends: mpm_prefork`) listed without a process model, with a stray `mpm_event.conf.bak` in `mods-enabled` | `needs_prefork` and `mpm_prefork` on, `mpm_event` off; second run `changed=0` |
-| Choose between cgi and cgid | from there, the defaults without a process model plus `cgi`, with in turn `mpm_prefork`, nothing, `mpm_worker`, nothing, `mpm_event` and `needs_prefork` | only `cgi` on for the first two and the last, only `cgid` for the others; each second run `changed=0` |
+| Choose between cgi and cgid | from there, the defaults without a process model plus `cgi`, with in turn `mpm_prefork`, nothing, `mpm_worker`, `mpm_event`, nothing and `needs_prefork` | only `cgi` on for the first two and the last, only `cgid` for the others; each second run `changed=0` |
 | Switch off a module with its process model | from there, the defaults with `mpm_worker` for `mpm_prefork` | `needs_prefork` and `mpm_prefork` off, `mpm_worker` on |
 | Reject two process models | `mpm_event` and `needs_prefork` listed while `mpm_worker` is on | fails; both names in the message; `apache_enabled` the same as before |
 | Reject a misspelled module | with `mpm_worker` on and `cgid` enabled by hand: the defaults (so `mpm_prefork`) plus `no_such_module` | fails; the name in the message; `apache_enabled` the same as before |
@@ -149,7 +151,8 @@ checkout. In the sandbox, `ANSIBLE_HOME` and `ANSIBLE_LOCAL_TEMP` point into the
 | Add and remove a site | `apache_add_sites: [extra.test.conf]` with `extra.test` listed and only `--tags configuration`; then the same lists with `apache_remove_sites: [extra.test.conf, 000-default]` | first: `extra.test.conf` on and served; then: file and link gone, `000-default.conf` still on, a new process id in `/run/apache2/apache2.pid`, HTTP 200, second run `changed=0` |
 | Add and remove a config | the same for the config lists, removing `[extra.test.conf, charset]` | file and link gone, `charset.conf` still on, a new process id, HTTP 200, second run `changed=0` |
 | Accept empty lists | `apache_enable_confs: []`, `apache_enable_sites: []` | nothing in `conf-enabled` or `sites-enabled` |
-| Reject a real file | from the defaults, lists that add and remove modules (`mpm_event` for `mpm_prefork`), configs and sites; with in turn an empty regular file `mods-enabled/mpm_prefork.conf`, `mods-enabled/rewrite.conf`, `conf-enabled/real.conf` and `sites-enabled/real.conf`; `--check --tags configuration`, then without | both fail; the name and `is not a symbolic link` in the output; the files and links under `/etc/apache2` the same as before, after each |
+| Reject a real file | from the defaults, lists that add and remove modules (`mpm_event` for `mpm_prefork`), configs and sites; with in turn an empty regular file `mods-enabled/mpm_prefork.conf`, `mods-enabled/rewrite.conf`, `conf-enabled/real.conf` and `sites-enabled/real.conf`; `--check --tags configuration`, then without | both fail; the path in the output; the files and links under `/etc/apache2` the same as before, after each |
+| Keep the process model on when a run fails | from the defaults, `mpm_event` listed for `mpm_prefork`; with in turn an empty regular file `mods-enabled/mpm_event.conf`, and a link `mods-enabled/elsewhere.load` to an empty file in `/srv` | fails with the error of Apache's own tool; only `mpm_prefork` on; `apache2ctl configtest` passes |
 | Work in another configuration folder | a copy of `/etc/apache2` as `/etc/second`, an empty site `both.conf` on in both; the defaults with `apache_server_root: /etc/second` | `both.conf` off in `/etc/second`, still on in `/etc/apache2` |
 | Leave a stopped service stopped | first the defaults with `apache_enable_confs: []` and `apache2_service_state: stopped`; then the same with `[charset]` | `conf-enabled/charset.conf` on; nothing listens on port 80 |
 
@@ -181,13 +184,15 @@ exit "$missing"
 
   One `ansible.builtin.find` (`*.load` or `*.conf`, `file_type: any`) lists all three folders before
   any change. The role then fails on each listed path that is not a link and whose name is in
-  `apache_unlisted`.
+  `apache_unlisted`. The process model changes in one shell command, after every other unlisted
+  module is off: the replaced ones off, the wanted one on, and when that fails the replaced ones on
+  again and exit 1.
 - [ ] **Step 4: Run it on both systems.** Expected: PASS, exit 0.
 - [ ] **Step 5: Revert check.** In a copy, break one rule at a time and see its play fail: the
   dependency exception, direct and indirect, the conflict stop, the missing-module stop, the
-  real-file stop (missing, and too late), the `.conf` handling, remove-wins with exact names, a file
-  in both the add and the remove list, the configuration folder, the preview, the `cgi` rule, the
-  handler's `stopped` condition, the cache refresh.
+  real-file stop (missing, and too late), bringing the process model back, the `.conf` handling,
+  remove-wins with exact names, a file in both the add and the remove list, the configuration
+  folder, the preview, the `cgi` rule, the handler's `stopped` condition, the cache refresh.
 - [ ] **Step 6: Lint and commit** ("Enforce the module, config and site lists").
 
 ### Task 3: CI workflow
