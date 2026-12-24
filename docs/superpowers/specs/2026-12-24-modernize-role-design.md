@@ -97,8 +97,10 @@ optionally `components` and `signed_by`. When set, `deb822_repository` writes
 **Configs and sites.** Copy the files, enable what is listed, switch off what is enabled but not
 listed, and delete the files in the remove lists last, so no enabled link is left without its file.
 The add and remove lists hold exact file names, as today. The enable lists take a name with or
-without `.conf`. A real file where Apache expects a link cannot be switched off by Apache's tools,
-so the role fails on it instead of leaving it online silently.
+without `.conf`. A name in both the enable and the remove list counts as removed, so
+`apache_remove_sites: [000-default.conf]` works without also changing the default enable list. A
+real file where Apache expects a link cannot be switched off by Apache's tools, so the role fails
+on it instead of leaving it online silently.
 
 **Check mode.** On a host that already has Apache, `--check --tags configuration` names everything
 that would be switched off and changes nothing. The tag skips the package tasks, which cannot run
@@ -124,9 +126,11 @@ same script runs locally, so CI and local results mean the same.
 3. Listed modules that need different process models make the role fail.
 4. `apache_ppa_repo` is replaced by `apache_repository`.
 5. `reqtimeout` joins the default modules. Both systems enable it, and 1 would switch it off.
-6. Removing a site file restarts Apache, and a host set to `stopped` stays stopped.
-7. The enable lists for configs and sites take names with or without `.conf`.
-8. Ubuntu 12.04 to 16.04 and Ansible older than 2.21 are no longer supported.
+6. A site or config in a remove list is also switched off, with a restart, even when it is still in
+   the enable list. Today that leaves a broken link behind.
+7. A config change no longer starts Apache on a host set to `stopped`.
+8. The enable lists for configs and sites take names with or without `.conf`.
+9. Ubuntu 12.04 to 16.04 and Ansible older than 2.21 are no longer supported.
 
 `mpm_prefork` stays the default process model, because it still exists on both systems and
 switching would break hosts that use `mod_php`.
@@ -154,8 +158,9 @@ switching would break hosts that use `mod_php`.
    `mpm_prefork` switches to it.
 5. A list that needs two process models fails, and the enabled modules are the same as before.
 6. Names with and without `.conf` give the same result, without changes on a second run.
-7. An enabled site and config in the remove lists: file and link are gone, Apache restarts and
-   answers, and a second run changes nothing.
+7. An enabled site in the remove list, still in the enable list, with nothing else to change: file
+   and link are gone, Apache restarts and answers, and a second run changes nothing. The same, on
+   its own, for a config.
 8. A real file in `sites-enabled` makes the role fail.
 9. `apache_ppa_repo` set: the role fails with the message. Blank: it passes.
 10. `apache_repository` set (Debian: `trixie-backports`), without `python3-debian` installed
