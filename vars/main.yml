@@ -1,0 +1,10 @@
+---
+apache_mpms:
+  - mpm_event
+  - mpm_prefork
+  - mpm_worker
+apache_wanted_mpms: "{{ apache_mpms | intersect(apache_enable_mods + apache_mods_required.stdout_lines) | sort }}"
+apache_wanted_confs: "{{ apache_enable_confs | map('regex_replace', '\\.conf$', '')
+  | difference(apache_remove_confs | map('regex_replace', '\\.conf$', '')) }}"
+apache_wanted_sites: "{{ apache_enable_sites | map('regex_replace', '\\.conf$', '')
+  | difference(apache_remove_sites | map('regex_replace', '\\.conf$', '')) }}"

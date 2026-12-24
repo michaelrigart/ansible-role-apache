@@ -22,6 +22,7 @@ apache_enable_mods:
   - mime
   - mpm_prefork
   - negotiation
+  - reqtimeout
   - setenvif
   - status
 apache_enable_confs:

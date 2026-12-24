@@ -7,6 +7,7 @@
   changed_when: false
   failed_when: >-
     (role_run.rc != 0) != (role_fails | default(false))
+    or role_message | default('') not in role_run.stdout
     or (role_unchanged | default(false) and 'changed=0 ' not in role_run.stdout)
     or '[DEPRECATION WARNING]' in role_run.stdout ~ role_run.stderr
 
