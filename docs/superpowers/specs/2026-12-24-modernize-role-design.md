@@ -168,8 +168,10 @@ switching would break hosts that use `mod_php`.
 10. `apache_repository` set (Debian: `trixie-backports`), without `python3-debian` installed
     beforehand: the source is written and its packages are available in the same run.
 11. Service set to `stopped` with a config change: Apache stays stopped.
-12. `cgi` listed: `cgi` is on with `mpm_prefork`, and `cgid` instead with `mpm_event`, also when the
-    list names no process model. A second run changes nothing.
+12. `cgi` listed: exactly one of `cgi` and `cgid` is on, and a second run changes nothing. It is
+    `cgid` with `mpm_event` and `mpm_worker` listed, and with no model listed while one of them is
+    on. It is `cgi` with `mpm_prefork` listed, and when another listed module needs `mpm_prefork`
+    while `mpm_event` is on.
 
 ## Risks
 
@@ -187,12 +189,15 @@ switching would break hosts that use `mod_php`.
      that will run is threaded.
    - Taken: treat it as `cgid`. Hosts that list `cgi` get `cgid` today and keep it, and failing
      would break their upgrade for a name Apache's own tool accepts. The role settles it before it
-     enables anything, from the model it is about to use or, when none is listed, the current one:
-     `a2enmod` looks at the model that is on at that moment, and while the role switches there is
+     enables anything, from the one model that step 2 of the design finds (listed, or needed by a
+     listed module) and, only when that finds none, the current one. It cannot leave this to
+     `a2enmod`, which looks at the model that is on at that moment: while the role switches there is
      none.
    - To reverse: remove the `cgi` rule from `vars/main.yml`, its scenario and its README line.
 2. **`role_name` and `namespace` in `meta/main.yml`.** Without them ansible-lint derives the role's
    name from the checkout folder and fails in a folder with another name.
    - Options: skip that lint rule, or state the names.
-   - Taken: state them, as `apache` and `michaelrigart`, the names the README's example already uses.
+   - Taken: state them, as `apache` and `michaelrigart`; the rule accepts lower case only. The
+     README's example, `MichaelRigart.apache` until now, takes the same name and says to use the one
+     the role is installed under.
    - To reverse: remove both lines and skip the rule `role-name`.
