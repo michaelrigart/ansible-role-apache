@@ -25,22 +25,28 @@
       {{ apache_wanted_mpms | join(', ') }}
   when: apache_wanted_mpms | length > 1
 
-- name: Disable the other process models
+- name: List what is enabled
+  ansible.builtin.find:
+    paths:
+      - "{{ apache_server_root }}/mods-enabled"
+      - "{{ apache_server_root }}/conf-enabled"
+      - "{{ apache_server_root }}/sites-enabled"
+    patterns: ["*.load", "*.conf"]
+    file_type: any
+  register: apache_links
+
+- name: Stop at a real file that would have to be switched off
+  ansible.builtin.fail:
+    msg: "{{ item }} is not a symbolic link, so Apache's tools cannot switch it off."
+  loop: "{{ apache_links.files | rejectattr('islnk') | map(attribute='path') }}"
+  when: item | basename | splitext | first in apache_unlisted[item | dirname | basename]
+
+- name: Disable the other modules
   ansible.builtin.command:
     cmd: a2dismod -f {{ item }}
     removes: "{{ apache_server_root }}/mods-enabled/{{ item }}.*"
-  loop: "{{ apache_mpms | difference(apache_wanted_mpms) }}"
-  when: apache_wanted_mpms | length > 0
-  register: apache_mpms_disabled
-  failed_when: apache_mpms_disabled.rc != 0 or 'not a symbolic link' in apache_mpms_disabled.stderr
+  loop: "{{ apache_unlisted['mods-enabled'] }}"
   notify: apache_restart
-
-- name: List the enabled modules
-  ansible.builtin.find:
-    paths: "{{ apache_server_root }}/mods-enabled"
-    patterns: ["*.load", "*.conf"]
-    file_type: any
-  register: apache_mods_enabled
 
 - name: Enable modules
   ansible.builtin.command:
@@ -49,51 +55,31 @@
   loop: "{{ apache_wanted_mods }}"
   notify: apache_restart
 
-- name: Disable the other modules
-  ansible.builtin.command:
-    cmd: a2dismod -f {{ item }}
-    removes: "{{ apache_server_root }}/mods-enabled/{{ item }}.*"
-  loop: "{{ apache_mods_enabled.files | map(attribute='path') | map('basename') | map('splitext') | map('first')
-    | unique | difference(apache_wanted_mods + apache_mods_required.stdout_lines + apache_mpms) }}"
-  register: apache_mods_disabled
-  failed_when: apache_mods_disabled.rc != 0 or 'not a symbolic link' in apache_mods_disabled.stderr
-  notify: apache_restart
-
-- name: Copy configs
+- name: Copy confs
   ansible.builtin.copy:
     src: "{{ item }}"
     dest: "{{ apache_server_root }}/conf-available/{{ item }}"
     owner: root
     group: root
     mode: "0644"
-  loop: "{{ apache_add_confs }}"
+  loop: "{{ apache_add_confs | difference(apache_remove_confs) }}"
   notify: apache_restart
 
-- name: Enable configs
+- name: Enable confs
   ansible.builtin.command:
     cmd: a2enconf {{ item }}.conf
     creates: "{{ apache_server_root }}/conf-enabled/{{ item }}.conf"
   loop: "{{ apache_wanted_confs }}"
   notify: apache_restart
 
-- name: List the enabled configs
-  ansible.builtin.find:
-    paths: "{{ apache_server_root }}/conf-enabled"
-    patterns: "*.conf"
-    file_type: any
-  register: apache_confs_enabled
-
-- name: Disable the other configs
+- name: Disable the other confs
   ansible.builtin.command:
     cmd: a2disconf {{ item }}.conf
     removes: "{{ apache_server_root }}/conf-enabled/{{ item }}.conf"
-  loop: "{{ apache_confs_enabled.files | map(attribute='path') | map('basename') | map('splitext') | map('first')
-    | difference(apache_wanted_confs) }}"
-  register: apache_confs_disabled
-  failed_when: apache_confs_disabled.rc != 0 or 'not a symbolic link' in apache_confs_disabled.stderr
+  loop: "{{ apache_unlisted['conf-enabled'] }}"
   notify: apache_restart
 
-- name: Remove configs
+- name: Remove confs
   ansible.builtin.file:
     path: "{{ apache_server_root }}/conf-available/{{ item }}"
     state: absent
@@ -107,7 +93,7 @@
     owner: root
     group: root
     mode: "0644"
-  loop: "{{ apache_add_sites }}"
+  loop: "{{ apache_add_sites | difference(apache_remove_sites) }}"
   notify: apache_restart
 
 - name: Enable sites
@@ -117,21 +103,11 @@
   loop: "{{ apache_wanted_sites }}"
   notify: apache_restart
 
-- name: List the enabled sites
-  ansible.builtin.find:
-    paths: "{{ apache_server_root }}/sites-enabled"
-    patterns: "*.conf"
-    file_type: any
-  register: apache_sites_enabled
-
 - name: Disable the other sites
   ansible.builtin.command:
     cmd: a2dissite {{ item }}.conf
     removes: "{{ apache_server_root }}/sites-enabled/{{ item }}.conf"
-  loop: "{{ apache_sites_enabled.files | map(attribute='path') | map('basename') | map('splitext') | map('first')
-    | difference(apache_wanted_sites) }}"
-  register: apache_sites_disabled
-  failed_when: apache_sites_disabled.rc != 0 or 'not a symbolic link' in apache_sites_disabled.stderr
+  loop: "{{ apache_unlisted['sites-enabled'] }}"
   notify: apache_restart
 
 - name: Remove sites

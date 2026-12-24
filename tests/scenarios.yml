@@ -11,7 +11,7 @@
           apache_packages: [apache2, apache2-doc]
         role_args: ["--tags", "{{ item }}"]
         role_fails: true
-        role_message: Use apache_repository instead
+        role_message: apache_repository
       loop: [package, configuration]
 
     - name: Check that no package was installed
@@ -138,9 +138,9 @@
     - name: Check that the preview names them and leaves them on
       ansible.builtin.assert:
         that:
-          - "'(item=hand)' in role_run.stdout"
-          - "'(item=hand-conf)' in role_run.stdout"
-          - "'(item=cgid)' in role_run.stdout"
+          - "'changed: [localhost] => (item=hand)' in role_run.stdout"
+          - "'changed: [localhost] => (item=hand-conf)' in role_run.stdout"
+          - "'changed: [localhost] => (item=cgid)' in role_run.stdout"
           - by_hand is subset(apache_enabled)
 
     - name: Apply the role
@@ -159,6 +159,12 @@
     with_dependencies:
       apache_enable_mods: "{{ apache_enable_mods + ['ssl', 'lbmethod_byrequests'] }}"
   tasks:
+    - name: Switch on a module without its dependency
+      ansible.builtin.file:
+        src: ../mods-available/ssl.load
+        dest: /etc/apache2/mods-enabled/ssl.load
+        state: link
+
     - name: List modules without their dependencies
       ansible.builtin.include_tasks: run_role.yml
       vars:
@@ -218,6 +224,12 @@
         dest: /etc/apache2/mods-available/needs_prefork.load
         mode: "0644"
 
+    - name: Leave a backup file of another process model
+      ansible.builtin.copy:
+        content: ""
+        dest: /etc/apache2/mods-enabled/mpm_event.conf.bak
+        mode: "0644"
+
     - name: List the module without its process model
       ansible.builtin.include_tasks: run_role.yml
       vars:
@@ -247,6 +259,7 @@
       ansible.builtin.include_tasks: cgi.yml
       loop:
         - { mods: [mpm_prefork], expected: cgi }
+        - { mods: [], expected: cgi }
         - { mods: [mpm_worker], expected: cgid }
         - { mods: [], expected: cgid }
         - { mods: [mpm_event], expected: cgid }
@@ -261,12 +274,12 @@
       ansible.builtin.include_tasks: run_role.yml
       vars:
         role_vars:
-          apache_enable_mods: "{{ apache_enable_mods | difference(['mpm_prefork']) + ['mpm_event'] }}"
+          apache_enable_mods: "{{ apache_enable_mods | difference(['mpm_prefork']) + ['mpm_worker'] }}"
 
     - name: Check that both are off
       ansible.builtin.assert:
         that:
-          - "'mods-enabled/mpm_event.load' in apache_enabled"
+          - "'mods-enabled/mpm_worker.load' in apache_enabled"
           - "'mods-enabled/mpm_prefork.load' not in apache_enabled"
           - "'mods-enabled/needs_prefork.load' not in apache_enabled"
 
@@ -348,15 +361,14 @@
   become: true
   vars:
     listed:
-      apache_enable_sites: [000-default.conf, extra.conf]
-    removed:
-      apache_enable_sites: [000-default.conf, extra.conf]
-      apache_remove_sites: [extra.conf]
+      apache_add_sites: [extra.test.conf]
+      apache_enable_sites: [000-default.conf, extra.test]
+    removed: "{{ listed | combine({'apache_remove_sites': ['extra.test.conf', '000-default']}) }}"
   tasks:
     - name: Add the site
       ansible.builtin.include_tasks: run_role.yml
       vars:
-        role_vars: "{{ listed | combine({'apache_add_sites': ['extra.conf']}) }}"
+        role_vars: "{{ listed }}"
         role_args: [--tags, configuration]
 
     - name: Request something only that site answers
@@ -383,14 +395,15 @@
 
     - name: Look for the file
       ansible.builtin.stat:
-        path: /etc/apache2/sites-available/extra.conf
+        path: /etc/apache2/sites-available/extra.test.conf
       register: removed_file
 
     - name: Check that the site is gone and Apache restarted
       ansible.builtin.assert:
         that:
           - not removed_file.stat.exists
-          - "'sites-enabled/extra.conf' not in apache_enabled"
+          - "'sites-enabled/extra.test.conf' not in apache_enabled"
+          - "'sites-enabled/000-default.conf' in apache_enabled"
           - pid_after.content != pid_before.content
 
     - name: Request the default site
@@ -403,18 +416,17 @@
         role_vars: "{{ removed }}"
         role_unchanged: true
 
-- name: Remove a config
+- name: Add and remove a config
   hosts: all
   become: true
   vars_files: ../defaults/main.yml
   vars:
     listed:
-      apache_enable_confs: "{{ apache_enable_confs + ['hand-conf'] }}"
-    removed:
-      apache_enable_confs: "{{ apache_enable_confs + ['hand-conf'] }}"
-      apache_remove_confs: [hand-conf.conf]
+      apache_add_confs: [extra.test.conf]
+      apache_enable_confs: "{{ apache_enable_confs + ['extra.test'] }}"
+    removed: "{{ listed | combine({'apache_remove_confs': ['extra.test.conf', 'charset']}) }}"
   tasks:
-    - name: Switch on the config
+    - name: Add the config
       ansible.builtin.include_tasks: run_role.yml
       vars:
         role_vars: "{{ listed }}"
@@ -436,14 +448,15 @@
 
     - name: Look for the file
       ansible.builtin.stat:
-        path: /etc/apache2/conf-available/hand-conf.conf
+        path: /etc/apache2/conf-available/extra.test.conf
       register: removed_file
 
     - name: Check that the config is gone and Apache restarted
       ansible.builtin.assert:
         that:
           - not removed_file.stat.exists
-          - "'conf-enabled/hand-conf.conf' not in apache_enabled"
+          - "'conf-enabled/extra.test.conf' not in apache_enabled"
+          - "'conf-enabled/charset.conf' in apache_enabled"
           - pid_after.content != pid_before.content
 
     - name: Request the default site
@@ -475,10 +488,67 @@
 - name: Reject a real file
   hosts: all
   become: true
+  vars_files: ../defaults/main.yml
+  vars:
+    other_lists:
+      apache_enable_mods: "{{ apache_enable_mods | difference(['mpm_prefork']) + ['mpm_event'] }}"
+      apache_add_confs: [extra.test.conf]
+      apache_enable_confs: [extra.test]
+      apache_add_sites: [extra.test.conf]
+      apache_enable_sites: [extra.test]
   tasks:
-    - name: Apply the role with a real file in place of a link
+    - name: Switch on the defaults
+      ansible.builtin.include_tasks: run_role.yml
+
+    - name: Apply other lists with a real file in place of a link
       ansible.builtin.include_tasks: real_file.yml
-      loop: [mods-enabled/mpm_event.conf, mods-enabled/cgid.conf, sites-enabled/default-ssl.conf]
+      loop:
+        - mods-enabled/mpm_prefork.conf
+        - mods-enabled/rewrite.conf
+        - conf-enabled/real.conf
+        - sites-enabled/real.conf
+
+    - name: Put the link back
+      ansible.builtin.command: a2enmod mpm_prefork
+      changed_when: true
+
+- name: Work in another configuration folder
+  hosts: all
+  become: true
+  tasks:
+    - name: Add a site
+      ansible.builtin.copy:
+        content: ""
+        dest: /etc/apache2/sites-available/both.conf
+        mode: "0644"
+
+    - name: Copy the configuration
+      ansible.builtin.command: cp -a /etc/apache2 /etc/second
+      changed_when: true
+
+    - name: Switch on the same site in both folders
+      ansible.builtin.command: a2ensite both.conf
+      environment:
+        APACHE_CONFDIR: "{{ item }}"
+      loop: [/etc/apache2, /etc/second]
+      changed_when: true
+
+    - name: Apply the role to the second folder
+      ansible.builtin.include_tasks: run_role.yml
+      vars:
+        role_vars:
+          apache_server_root: /etc/second
+
+    - name: Look for the site in the second folder
+      ansible.builtin.stat:
+        path: /etc/second/sites-enabled/both.conf
+      register: second_site
+
+    - name: Check that only the second folder changed
+      ansible.builtin.assert:
+        that:
+          - not second_site.stat.exists
+          - "'sites-enabled/both.conf' in apache_enabled"
 
 - name: Leave a stopped service stopped
   hosts: all

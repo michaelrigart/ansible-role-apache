@@ -35,7 +35,8 @@ The full default lists are in `defaults/main.yml`.
 
 The three `apache_enable_*` lists are complete: **whatever is not in them is switched off.**
 
-- Modules that a listed module depends on stay on. Listing `ssl` is enough to keep `socache_shmcb`.
+- Modules that a listed module depends on are on too. Listing `ssl` is enough to have
+  `socache_shmcb`.
 - List at most one process model (`mpm_event`, `mpm_prefork` or `mpm_worker`). If you list none, the
   current one stays. The role fails, without changing a module, when the listed modules need
   different ones.
@@ -44,9 +45,9 @@ The three `apache_enable_*` lists are complete: **whatever is not in them is swi
 - Configs and sites can be listed with or without `.conf`. The add and remove lists take exact file
   names.
 - A config or site that is in both the enable and the remove list is removed.
-- The role fails on an unlisted real file in `mods-enabled`, `conf-enabled` or `sites-enabled`, and
-  on an unlisted link to a file outside the matching `-available` folder, because Apache's own tools
-  cannot switch those off.
+- Apache's own tools only switch off links. If an unlisted entry in `mods-enabled`, `conf-enabled`
+  or `sites-enabled` is a real file, the role fails before it changes any module, config or site,
+  and so does a run with `--check`.
 
 ### Extra package repository
 
@@ -95,14 +96,17 @@ ansible-playbook playbook.yml --check --tags configuration
 role.** Otherwise it is switched off, and Apache can then send your PHP source to visitors as plain
 text.
 
+If a run fails, fix the cause and run the role again, and then restart Apache: what the failed run
+changed is not active yet.
+
 What changed:
 
 1. Modules, configs and sites that are not listed are switched off, including those switched on by
    hand or by another package. Older versions said so too, but did not do it.
-2. An unlisted real file in `mods-enabled`, `conf-enabled` or `sites-enabled`, or a link there to a
-   file outside the matching `-available` folder, makes the role fail. Move the file to that
-   `-available` folder and list it. Restart Apache yourself after a failed run: the changes made
-   before the failure are not active yet.
+2. An unlisted real file in `mods-enabled`, `conf-enabled` or `sites-enabled` makes the role fail,
+   and so does a link there to a file outside the matching `-available` folder. Move the file to that
+   `-available` folder and list it, or delete it. A `.conf` in `mods-enabled` that belongs to no
+   module goes to `conf-available`.
 3. Listed modules that need different process models make the role fail.
 4. `apache_ppa_repo` is gone, and setting it makes the role fail. Use `apache_repository`. The
    packages of `ppa:ondrej/apache2` have moved to <https://packages.sury.org/apache2/>.
@@ -111,7 +115,9 @@ What changed:
    in the enable list.
 7. A config change no longer starts Apache when `apache2_service_state` is `stopped`.
 8. The enable lists for configs and sites take names with or without `.conf`.
-9. Ubuntu 12.04 to 16.04 and ansible-core older than 2.21 are no longer supported.
+9. With another `apache_server_root`, modules, configs and sites are switched on and off in that
+   folder. Older versions looked there but switched them in `/etc/apache2`.
+10. Ubuntu 12.04 to 16.04 and ansible-core older than 2.21 are no longer supported.
 
 License
 -------

@@ -5,16 +5,41 @@
     dest: /etc/apache2/{{ item }}
     mode: "0644"
 
-- name: Apply the role
+- name: List the configuration
+  ansible.builtin.command: find /etc/apache2 -printf '%P %l\n'
+  register: before
+  changed_when: false
+
+- name: Preview the role
   ansible.builtin.include_tasks: run_role.yml
   vars:
+    role_vars: "{{ other_lists }}"
+    role_args: [--check, --tags, configuration]
     role_fails: true
     role_message: "{{ item }} is not a symbolic link"
 
-- name: Check that the file is still there
+- name: List the configuration after the preview
+  ansible.builtin.command: find /etc/apache2 -printf '%P %l\n'
+  register: previewed
+  changed_when: false
+
+- name: Apply the role
+  ansible.builtin.include_tasks: run_role.yml
+  vars:
+    role_vars: "{{ other_lists }}"
+    role_fails: true
+    role_message: "{{ item }} is not a symbolic link"
+
+- name: List the configuration after the run
+  ansible.builtin.command: find /etc/apache2 -printf '%P %l\n'
+  register: applied
+  changed_when: false
+
+- name: Check that nothing changed
   ansible.builtin.assert:
     that:
-      - item in apache_enabled
+      - previewed.stdout_lines | sort == before.stdout_lines | sort
+      - applied.stdout_lines | sort == before.stdout_lines | sort
 
 - name: Remove the file
   ansible.builtin.file:
