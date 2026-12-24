@@ -16,7 +16,7 @@
     role_vars: "{{ other_lists }}"
     role_args: [--check, --tags, configuration]
     role_fails: true
-    role_message: "{{ item }} is not a symbolic link"
+    role_message: /etc/apache2/{{ item }}
 
 - name: List the configuration after the preview
   ansible.builtin.command: find /etc/apache2 -printf '%P %l\n'
@@ -28,7 +28,7 @@
   vars:
     role_vars: "{{ other_lists }}"
     role_fails: true
-    role_message: "{{ item }} is not a symbolic link"
+    role_message: /etc/apache2/{{ item }}
 
 - name: List the configuration after the run
   ansible.builtin.command: find /etc/apache2 -printf '%P %l\n'

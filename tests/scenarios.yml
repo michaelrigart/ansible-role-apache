@@ -116,18 +116,22 @@
   hosts: all
   become: true
   vars:
-    by_hand: [mods-enabled/cgid.load, conf-enabled/hand-conf.conf, sites-enabled/hand.conf]
+    by_hand:
+      - mods-enabled/cgid.load
+      - conf-enabled/hand-conf.conf
+      - sites-enabled/hand.conf
+      - sites-enabled/Hand.conf
   tasks:
-    - name: Add a site and a config by hand
+    - name: Add sites and a config by hand
       ansible.builtin.copy:
         content: ""
         dest: /etc/apache2/{{ item }}
         mode: "0644"
-      loop: [sites-available/hand.conf, conf-available/hand-conf.conf]
+      loop: [sites-available/hand.conf, sites-available/Hand.conf, conf-available/hand-conf.conf]
 
-    - name: Switch on a site, a config and a module by hand
+    - name: Switch on the sites, the config and a module by hand
       ansible.builtin.command: "{{ item }}"
-      loop: [a2ensite hand.conf, a2enconf hand-conf.conf, a2enmod cgid]
+      loop: [a2ensite hand.conf, a2ensite Hand.conf, a2enconf hand-conf.conf, a2enmod cgid]
       changed_when: true
 
     - name: Preview the role
@@ -139,6 +143,7 @@
       ansible.builtin.assert:
         that:
           - "'changed: [localhost] => (item=hand)' in role_run.stdout"
+          - "'changed: [localhost] => (item=Hand)' in role_run.stdout"
           - "'changed: [localhost] => (item=hand-conf)' in role_run.stdout"
           - "'changed: [localhost] => (item=cgid)' in role_run.stdout"
           - by_hand is subset(apache_enabled)
@@ -261,8 +266,8 @@
         - { mods: [mpm_prefork], expected: cgi }
         - { mods: [], expected: cgi }
         - { mods: [mpm_worker], expected: cgid }
-        - { mods: [], expected: cgid }
         - { mods: [mpm_event], expected: cgid }
+        - { mods: [], expected: cgid }
         - { mods: [needs_prefork], expected: cgi }
 
 - name: Switch off a module with its process model

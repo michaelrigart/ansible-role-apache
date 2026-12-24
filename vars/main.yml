@@ -6,7 +6,7 @@ apache_mpms:
 apache_wanted_mpms: "{{ apache_mpms | intersect(apache_enable_mods + apache_mods_required.stdout_lines) | sort }}"
 apache_prefork: "{{ 'mpm_prefork' in apache_wanted_mpms or (not apache_wanted_mpms and
   'mpm_prefork.load' in apache_links.files | map(attribute='path') | map('basename')) }}"
-apache_wanted_mods: "{{ (apache_enable_mods + apache_mods_required.stdout_lines) | unique
+apache_wanted_mods: "{{ (apache_enable_mods + apache_mods_required.stdout_lines)
   | map('regex_replace', '^cgi$', 'cgi' if apache_prefork else 'cgid') }}"
 apache_wanted_confs: "{{ apache_enable_confs | map('regex_replace', '\\.conf$', '') | map('regex_replace', '$', '.conf')
   | difference(apache_remove_confs) | map('splitext') | map('first') }}"
@@ -14,11 +14,8 @@ apache_wanted_sites: "{{ apache_enable_sites | map('regex_replace', '\\.conf$', 
   | difference(apache_remove_sites) | map('splitext') | map('first') }}"
 apache_unlisted:
   mods-enabled: "{{ apache_links.files | map(attribute='path') | select('search', '/mods-enabled/') | map('basename')
-    | map('splitext') | map('first') | unique
-    | difference(apache_wanted_mods + ([] if apache_wanted_mpms else apache_mpms)) }}"
+    | map('splitext') | map('first') | difference(apache_wanted_mods + ([] if apache_wanted_mpms else apache_mpms)) }}"
   conf-enabled: "{{ apache_links.files | map(attribute='path') | select('search', '/conf-enabled/') | map('basename')
-    | map('splitext') | map('first') | unique
-    | difference(apache_wanted_confs) }}"
+    | map('splitext') | map('first') | difference(apache_wanted_confs) }}"
   sites-enabled: "{{ apache_links.files | map(attribute='path') | select('search', '/sites-enabled/') | map('basename')
-    | map('splitext') | map('first') | unique
-    | difference(apache_wanted_sites) }}"
+    | map('splitext') | map('first') | difference(apache_wanted_sites) }}"

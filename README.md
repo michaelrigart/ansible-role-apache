@@ -104,9 +104,9 @@ What changed:
 1. Modules, configs and sites that are not listed are switched off, including those switched on by
    hand or by another package. Older versions said so too, but did not do it.
 2. An unlisted real file in `mods-enabled`, `conf-enabled` or `sites-enabled` makes the role fail,
-   and so does a link there to a file outside the matching `-available` folder. Move the file to that
-   `-available` folder and list it, or delete it. A `.conf` in `mods-enabled` that belongs to no
-   module goes to `conf-available`.
+   and so does an unlisted link to a file elsewhere, when the matching `-available` folder has no
+   file of that name. Move the file to that `-available` folder and list it, or delete it. A `.conf`
+   in `mods-enabled` that belongs to no module goes to `conf-available`.
 3. Listed modules that need different process models make the role fail.
 4. `apache_ppa_repo` is gone, and setting it makes the role fail. Use `apache_repository`. The
    packages of `ppa:ondrej/apache2` have moved to <https://packages.sury.org/apache2/>.
