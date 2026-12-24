@@ -281,13 +281,13 @@
     - name: List cgi with each way to choose a process model
       ansible.builtin.include_tasks: cgi.yml
       loop:
-        - { mods: [mpm_prefork], expected: cgi }
-        - { mods: [], expected: cgi }
-        - { mods: [mpm_worker], expected: cgid }
-        - { mods: [], expected: cgid }
-        - { mods: [mpm_event], expected: cgid }
-        - { mods: [], expected: cgid }
-        - { mods: [needs_prefork], expected: cgi }
+        - { mods: [mpm_prefork], expected: [cgi.load, mpm_prefork.load] }
+        - { mods: [], expected: [cgi.load, mpm_prefork.load] }
+        - { mods: [mpm_worker], expected: [cgid.load, mpm_worker.load] }
+        - { mods: [], expected: [cgid.load, mpm_worker.load] }
+        - { mods: [mpm_event], expected: [cgid.load, mpm_event.load] }
+        - { mods: [], expected: [cgid.load, mpm_event.load] }
+        - { mods: [needs_prefork], expected: [cgi.load, mpm_prefork.load] }
 
 - name: Switch off a module with its process model
   hosts: all

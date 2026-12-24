@@ -4,8 +4,8 @@ apache_mpms:
   - mpm_prefork
   - mpm_worker
 apache_wanted_mpms: "{{ apache_mpms | intersect(apache_enable_mods + apache_mods_required.stdout_lines) | sort }}"
-apache_current_mpms: "{{ apache_mpms | intersect(apache_links.files | map(attribute='path') | select('search', '\\.load$')
-  | map('basename') | map('splitext') | map('first')) }}"
+apache_current_mpms: "{{ apache_mpms | intersect(apache_links.files | map(attribute='path')
+  | select('search', '/mods-enabled/.*\\.load$') | map('basename') | map('splitext') | map('first')) }}"
 apache_replaced_mpms: "{{ apache_current_mpms | difference(apache_wanted_mpms) }}"
 apache_prefork: "{{ 'mpm_prefork' in (apache_wanted_mpms or apache_current_mpms) }}"
 apache_wanted_mods: "{{ (apache_enable_mods + apache_mods_required.stdout_lines)

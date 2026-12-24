@@ -4,10 +4,10 @@
   vars:
     role_vars: "{{ with_cgi }}"
 
-- name: Check that the right one is on
+- name: Check that the right one and the right process model are on
   ansible.builtin.assert:
     that:
-      - apache_enabled | select('match', 'mods-enabled/cgid?\\.load') | list == ['mods-enabled/' ~ item.expected ~ '.load']
+      - apache_enabled | select('match', 'mods-enabled/(cgid?|mpm_\\w+)\\.load') | map('basename') | list == item.expected
 
 - name: Apply the same list again
   ansible.builtin.include_tasks: run_role.yml
