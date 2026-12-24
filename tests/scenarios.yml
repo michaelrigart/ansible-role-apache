@@ -201,6 +201,14 @@
         role_vars:
           apache_enable_mods: "{{ apache_enable_mods | difference(['mpm_prefork']) + ['mpm_event'] }}"
 
+    - name: Tune it in place
+      ansible.builtin.copy:
+        src: /etc/apache2/mods-available/mpm_event.conf
+        dest: /etc/apache2/mods-enabled/mpm_event.conf
+        remote_src: true
+        follow: false
+        mode: "0644"
+
     - name: List no process model
       ansible.builtin.include_tasks: run_role.yml
       vars:
@@ -216,6 +224,13 @@
     - name: Request the default site
       ansible.builtin.uri:
         url: http://localhost/
+
+    - name: Put the link back
+      ansible.builtin.file:
+        src: ../mods-available/mpm_event.conf
+        dest: /etc/apache2/mods-enabled/mpm_event.conf
+        state: link
+        force: true
 
 - name: Follow the process model a module needs
   hosts: all
@@ -269,6 +284,7 @@
         - { mods: [mpm_prefork], expected: cgi }
         - { mods: [], expected: cgi }
         - { mods: [mpm_worker], expected: cgid }
+        - { mods: [], expected: cgid }
         - { mods: [mpm_event], expected: cgid }
         - { mods: [], expected: cgid }
         - { mods: [needs_prefork], expected: cgi }
@@ -439,6 +455,11 @@
       vars:
         role_vars: "{{ listed }}"
 
+    - name: Check that the config is on
+      ansible.builtin.assert:
+        that:
+          - "'conf-enabled/extra.test.conf' in apache_enabled"
+
     - name: Read the process id
       ansible.builtin.slurp:
         src: /run/apache2/apache2.pid
@@ -542,6 +563,7 @@
       ansible.builtin.include_tasks: failed_switch.yml
       loop:
         - { file: mpm_event.conf, state: touch, error: Config file mpm_event.conf not properly enabled }
+        - { file: mpm_event.load, state: touch, error: mpm_event.load is a real file }
         - { file: elsewhere.load, state: link, src: /srv/elsewhere.load, error: Module elsewhere does not exist }
 
 - name: Work in another configuration folder

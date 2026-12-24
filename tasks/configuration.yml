@@ -43,7 +43,7 @@
 
 - name: Disable the other modules
   ansible.builtin.command:
-    cmd: a2dismod -f {{ item }}
+    cmd: a2dismod -f {{ item | quote }}
     removes: "{{ apache_server_root }}/mods-enabled/{{ item }}.*"
   loop: "{{ apache_unlisted['mods-enabled'] | difference(apache_replaced_mpms) }}"
   notify: apache_restart
@@ -55,8 +55,9 @@
       a2enmod {{ item }} && exit
       for mod in {{ apache_replaced_mpms | join(' ') }}; do a2enmod "$mod"; done
       exit 1
-    creates: "{{ apache_server_root }}/mods-enabled/{{ item }}.load"
+    removes: "{{ apache_server_root }}/mods-enabled/{{ apache_replaced_mpms | first }}.load"
   loop: "{{ apache_wanted_mpms }}"
+  when: apache_replaced_mpms | length > 0
   loop_control:
     label: "{{ apache_replaced_mpms | join(', ') }} -> {{ item }}"
   notify: apache_restart
@@ -87,7 +88,7 @@
 
 - name: Disable the other configs
   ansible.builtin.command:
-    cmd: a2disconf {{ item }}.conf
+    cmd: a2disconf {{ item | quote }}.conf
     removes: "{{ apache_server_root }}/conf-enabled/{{ item }}.conf"
   loop: "{{ apache_unlisted['conf-enabled'] }}"
   notify: apache_restart
@@ -118,7 +119,7 @@
 
 - name: Disable the other sites
   ansible.builtin.command:
-    cmd: a2dissite {{ item }}.conf
+    cmd: a2dissite {{ item | quote }}.conf
     removes: "{{ apache_server_root }}/sites-enabled/{{ item }}.conf"
   loop: "{{ apache_unlisted['sites-enabled'] }}"
   notify: apache_restart

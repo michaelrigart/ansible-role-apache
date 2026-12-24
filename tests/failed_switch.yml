@@ -13,15 +13,16 @@
     role_fails: true
     role_message: "{{ item.error }}"
 
+- name: Load the modules
+  ansible.builtin.command: apache2ctl -M
+  register: loaded_modules
+  changed_when: false
+
 - name: Check that only the previous process model is on
   ansible.builtin.assert:
     that:
       - model_files is subset(apache_enabled)
-      - "'mods-enabled/mpm_event.load' not in apache_enabled"
-
-- name: Check that Apache can start
-  ansible.builtin.command: apache2ctl configtest
-  changed_when: false
+      - loaded_modules.stdout | regex_findall('mpm_\\w+') == ['mpm_prefork_module']
 
 - name: Clear the way
   ansible.builtin.file:
