@@ -73,7 +73,8 @@ checkout. In the sandbox, `ANSIBLE_HOME` and `ANSIBLE_LOCAL_TEMP` point into the
   default `[]`), `role_fails` (default `false`) and `role_unchanged` (default `false`). Runs
   `ansible-playbook` on `test.yml` with them. Fails when the exit code does not match `role_fails`,
   when `role_unchanged` is true and the recap does not say `changed=0`, and on any
-  `[DEPRECATION WARNING]`. Every second run in a play uses `role_unchanged: true`. Sets:
+  `[DEPRECATION WARNING]`. Only a repeat of the same
+  `role_vars` uses `role_unchanged: true`, which is what "second run" means below. Sets:
   - `role_run`: `rc`, `stdout`, `stderr` of that run
   - `apache_enabled`: sorted paths below `/etc/apache2` in `mods-enabled`, `conf-enabled` and
     `sites-enabled`, such as `mods-enabled/ssl.load`
@@ -155,6 +156,7 @@ checkout. In the sandbox, `ANSIBLE_HOME` and `ANSIBLE_LOCAL_TEMP` point into the
   does not fail, because the package that brings the module may not be installed yet.
 
 ```sh
+available="{{ apache_server_root }}/mods-available"
 missing=0
 deps() {
   if [ ! -e "$available/$1.load" ]; then
@@ -167,7 +169,11 @@ deps() {
     deps "$mod"
   done
 }
+for mod in {{ apache_enable_mods | map('quote') | join(' ') }}; do deps "$mod"; done
+exit "$missing"
 ```
+
+  `failed_when`: a non-zero exit code, unless `ansible_check_mode`.
 
   The enabled names come from `ansible.builtin.find` (`*.load` or `*.conf`, `file_type: any`). The
   three tasks that switch off fail on a non-zero exit or on `not a symbolic link` in stderr.
