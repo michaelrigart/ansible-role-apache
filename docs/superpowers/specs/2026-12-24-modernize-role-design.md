@@ -1,7 +1,7 @@
 # Modernize ansible-role-apache
 
 **Status:** In progress
-**Sign-off:** pending
+**Sign-off:** Michaël Rigart, 2026-12-24: "I follow your recommendations"
 **Size:** about 400 lines of non-test code, added plus deleted. It rests on a working draft of the
 tasks (about 190 lines replacing 130) and one workflow of about 70. README, tests and records are
 not counted.
