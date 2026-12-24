@@ -42,8 +42,9 @@ The three `apache_enable_*` lists are complete: **whatever is not in them is swi
 - Configs and sites can be listed with or without `.conf`. The add and remove lists take exact file
   names.
 - A config or site that is in both the enable and the remove list is removed.
-- The role fails on an unlisted real file in `mods-enabled`, `conf-enabled` or `sites-enabled`,
-  because Apache's own tools only switch off links.
+- The role fails on an unlisted real file in `mods-enabled`, `conf-enabled` or `sites-enabled`, and
+  on an unlisted link to a file outside the matching `-available` folder, because Apache's own tools
+  cannot switch those off.
 
 ### Extra package repository
 
@@ -67,7 +68,7 @@ Example Playbook
 ```yaml
 - hosts: servers
   roles:
-    - role: MichaelRigart.apache
+    - role: michaelrigart.apache # the name you installed the role under
       become: true
 ```
 
@@ -84,6 +85,10 @@ what it would do on a host that already has Apache, without changing anything:
 ansible-playbook playbook.yml --check --tags configuration
 ```
 
+**Start from the full default list of modules and add yours to it.** A short list such as
+`[rewrite, ssl]` used to add to the modules that were on. It now switches off the rest, including
+`authz_core`, and Apache cannot start with its standard configuration without that one.
+
 **If you use `mod_php`, list its module, such as `php8.3`, in `apache_enable_mods` before you run the
 role.** Otherwise it is switched off, and Apache can then send your PHP source to visitors as plain
 text.
@@ -92,8 +97,10 @@ What changed:
 
 1. Modules, configs and sites that are not listed are switched off, including those switched on by
    hand or by another package. Older versions said so too, but did not do it.
-2. An unlisted real file in `mods-enabled`, `conf-enabled` or `sites-enabled` makes the role fail.
-   Move it to the matching `-available` folder and list it.
+2. An unlisted real file in `mods-enabled`, `conf-enabled` or `sites-enabled`, or a link there to a
+   file outside the matching `-available` folder, makes the role fail. Move the file to that
+   `-available` folder and list it. Restart Apache yourself after a failed run: the changes made
+   before the failure are not active yet.
 3. Listed modules that need different process models make the role fail.
 4. `apache_ppa_repo` is gone, and setting it makes the role fail. Use `apache_repository`. The
    packages of `ppa:ondrej/apache2` have moved to <https://packages.sury.org/apache2/>.
