@@ -126,7 +126,8 @@ same script runs locally, so CI and local results mean the same.
    sites that are not listed, such as a site enabled by hand. If another package enabled `php8.3`
    and it is not listed, Apache could serve PHP source as plain text; the README warns about it.
 2. **A real file in `mods-enabled`, `conf-enabled` or `sites-enabled` that is not listed makes the
-   role fail.** The README says to move it to the matching `-available` folder and list it.
+   role fail,** before it changes any module, config or site. A preview fails the same way. The
+   README says to move it to the matching `-available` folder and list it.
 3. Listed modules that need different process models make the role fail.
 4. `apache_ppa_repo` is replaced by `apache_repository`.
 5. `reqtimeout` joins the default modules. Both systems enable it, and 1 would switch it off.
@@ -169,9 +170,10 @@ switching would break hosts that use `mod_php`.
 7. An enabled site in the remove list, still in the enable list, with nothing else to change: file
    and link are gone, Apache restarts and answers, and a second run changes nothing. The same, on
    its own, for a config.
-8. An unlisted real file makes the role fail, the preview too, and everything that was on stays on:
-   the `.conf` of the process model that is on, of a module that has no `.conf` of its own, a config
-   and a site.
+8. An unlisted real file makes the preview and the run fail, while the lists would add and remove
+   modules, configs and sites. After both, the Apache folder holds the same files and links. The
+   file is in turn the `.conf` of the process model that is on, that of a module without a `.conf`
+   of its own, a config and a site.
 9. `apache_ppa_repo` set: the role fails with the message. Blank: it passes.
 10. `apache_repository` set (Debian: `trixie-backports`), without `python3-debian` installed
     beforehand: the source is written and its packages are available in the same run.
