@@ -152,19 +152,15 @@ checkout. In the sandbox, `ANSIBLE_HOME` and `ANSIBLE_LOCAL_TEMP` point into the
   "Configs and sites", and add `reqtimeout` to the default modules. Commands keep `creates` and
   `removes`, so `--check` stays exact. This read-only task comes first (`check_mode: false`,
   `changed_when: false`, `removes` on the `mods-available` folder). It lists what the listed modules
-  depend on, and fails on a module that does not exist before anything is switched. In a preview it
+  depend on, and fails on a module file it cannot read before anything is switched. In a preview it
   does not fail, because the package that brings the module may not be installed yet.
 
 ```sh
 available="{{ apache_server_root }}/mods-available"
 missing=0
 deps() {
-  if [ ! -e "$available/$1.load" ]; then
-    echo "Module $1 does not exist" >&2
-    missing=1
-    return
-  fi
-  for mod in $(sed -n 's/^# Depends: //p' "$available/$1.load"); do
+  needs=$(sed -n 's/^# Depends: //p' "$available/$1.load") || { missing=1; return; }
+  for mod in $needs; do
     echo "$mod"
     deps "$mod"
   done
