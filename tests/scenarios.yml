@@ -1,0 +1,81 @@
+---
+- name: Reject the old repository variable
+  hosts: all
+  become: true
+  tasks:
+    - name: Find the package sources
+      ansible.builtin.find:
+        paths: /etc/apt/sources.list.d
+      register: sources_before
+
+    - name: Set the old repository variable
+      ansible.builtin.include_tasks: run_role.yml
+      vars:
+        role_vars:
+          apache_ppa_repo: ppa:ondrej/apache2
+        role_args: [--tags, package]
+        role_fails: true
+
+    - name: Find the package sources again
+      ansible.builtin.find:
+        paths: /etc/apt/sources.list.d
+      register: sources_after
+
+    - name: Check that the message names the new variable and nothing was added
+      ansible.builtin.assert:
+        that:
+          - "'apache_repository' in role_run.stdout"
+          - sources_after.files | map(attribute='path') | sort == sources_before.files | map(attribute='path') | sort
+
+- name: Accept a blank old repository variable
+  hosts: all
+  become: true
+  tasks:
+    - name: Set the old repository variable to nothing
+      ansible.builtin.include_tasks: run_role.yml
+      vars:
+        role_vars:
+          apache_ppa_repo: ""
+        role_args: [--tags, package]
+
+- name: Install from an extra repository
+  hosts: all
+  become: true
+  vars:
+    backports:
+      apache_repository:
+        uris: http://deb.debian.org/debian
+        suites: trixie-backports
+        components: main
+        signed_by: /usr/share/keyrings/debian-archive-keyring.gpg
+  tasks:
+    - name: Test with the backports of Debian
+      when: ansible_facts['distribution'] == 'Debian'
+      block:
+        - name: Remove what the repository module needs
+          ansible.builtin.apt:
+            name: python3-debian
+            state: absent
+
+        - name: Add the repository
+          ansible.builtin.include_tasks: run_role.yml
+          vars:
+            role_vars: "{{ backports }}"
+            role_args: [--tags, package]
+
+        - name: List the package sources in use
+          ansible.builtin.command: apt-cache policy
+          register: policy
+          changed_when: false
+
+        - name: Check that the packages are available
+          ansible.builtin.assert:
+            that:
+              - "'trixie-backports/main' in policy.stdout"
+
+        - name: Add the repository again
+          ansible.builtin.include_tasks: run_role.yml
+          vars:
+            role_vars: "{{ backports }}"
+            role_args: [--tags, package]
+            role_unchanged: true
