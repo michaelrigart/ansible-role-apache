@@ -92,8 +92,8 @@ optionally `components` and `signed_by`. When set, `deb822_repository` writes
    fails before it changes any module. None: leave the current one on, because Apache cannot start
    without one.
 3. Switch off every other enabled module, except the dependencies from 1 and the process models.
-4. With exactly one process model from 2: switch the other two off and that one on. If that fails,
-   switch the previous one back on and fail (Decisions made without you, 5).
+4. With exactly one process model from 2 that is not on: switch the current one off and that one
+   on. If that fails, switch the current one back on and fail (Decisions made without you, 5).
 5. Enable the listed modules and those from 1 with `a2enmod`. `cgi` counts as `cgid` when the
    process model that will run is threaded, as in `a2enmod` itself (Decisions made without you, 1).
 
@@ -186,9 +186,10 @@ switching would break hosts that use `mod_php`.
     while `mpm_event` is on.
 13. The same site on in `/etc/apache2` and in a second folder, with `apache_server_root` set to the
     second and the site not listed: it goes off in the second folder only.
-14. With `mpm_prefork` on and `mpm_event` listed, a leftover real `mpm_event.conf` that `a2enmod`
-    refuses, and then an unlisted module linked from another folder that `a2dismod` cannot switch
-    off: the role fails, and `mpm_prefork` is still on.
+14. Two separate runs, each starting with `mpm_prefork` on and `mpm_event` listed: one with a
+    leftover real `mpm_event.conf`, which `a2enmod` refuses; one with an unlisted module linked from
+    another folder, which `a2dismod` refuses. Each fails with that tool's own error, only
+    `mpm_prefork` is on afterwards, and Apache accepts its configuration.
 
 ## Risks
 
@@ -244,5 +245,7 @@ switching would break hosts that use `mod_php`.
    model already off leaves a host where Apache cannot start again.
    - Options: check for each known cause up front; or change the model after every other module is
      off, and bring the old one back when the change fails.
-   - Taken: the second. It holds for causes nobody listed, and the rule is in one place.
-   - To reverse: merge the block in `tasks/configuration.yml` into the two steps around it.
+   - Taken: the second. It holds for causes nobody listed, and the rule is in one place. Off, on and
+     back are one command on the host, so losing the connection does not come between them. The
+     limit: a host that goes down in that moment has no model on. The next run switches it on.
+   - To reverse: split the task "Change the process model" over the steps around it.
