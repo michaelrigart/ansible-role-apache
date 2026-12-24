@@ -49,7 +49,7 @@ Debian. This change makes it work there and adds CI that proves it.
      name and silence the rule on that line only.
   2. systemd behaves differently from the containers: fix the role, and name it in the README if
      users notice.
-  3. A test exposes an old bug not listed here: fix it if it breaks "Done when", else only report it.
+  3. A test exposes an old bug not listed here: fix it if it breaks "Done when", else report it.
   4. CI fails on GitHub but passes locally: change only the workflow or the test script.
   5. The token cannot open the PR, or Actions is switched off: park that step for you and finish the
      rest.
@@ -73,30 +73,35 @@ Checked on 2026-12-24 with ansible-core 2.21.3 and Apache in fresh containers of
 
 ## Design
 
-**Structure.** `tasks/main.yml` imports `package.yml` and `configuration.yml` with `import_tasks`, so
-the tags `package`, `configuration` and `service` keep reaching every task. All modules use their
-full names and come from ansible-core.
+**Structure.** `tasks/main.yml` imports `package.yml` and `configuration.yml` with `import_tasks`,
+so the tags `package`, `configuration` and `service` keep reaching every task. All modules use
+their full names and come from ansible-core.
 
 **Packages.** `apache_repository` is a dictionary, empty by default, with `uris`, `suites`, and
 optionally `components` and `signed_by`. When set, `deb822_repository` writes
-`/etc/apt/sources.list.d/apache.sources`, and the package cache is refreshed in the same run. A
-non-empty `apache_ppa_repo` stops the role before it changes anything, with a message that names
+`/etc/apt/sources.list.d/apache.sources`, installing its own requirement `python3-debian`
+(`install_python_debian: true`), and the package cache is refreshed in the same run. A non-empty `apache_ppa_repo` stops the role before it changes anything, with a message that names
 `apache_repository`; blank or unset passes.
 
 **Modules,** in this order:
-1. If the list names a process model (`mpm_event`, `mpm_prefork` or `mpm_worker`), switch off the
-   other two. If it names none, leave the current one on, because Apache cannot start without one.
-2. Enable the listed modules with `a2enmod`.
-3. Read what they depend on, directly or indirectly, from the `# Depends:` lines that `a2enmod`
-   itself uses.
-4. Switch off every other enabled module, except those dependencies and the process model.
+1. Read what the listed modules depend on, directly or indirectly, from the `# Depends:` lines that
+   `a2enmod` itself uses.
+2. Collect the process models (`mpm_event`, `mpm_prefork`, `mpm_worker`) that the list names or
+   needs. More than one, such as `mpm_event` with `php8.3`, which needs `mpm_prefork`: the role
+   fails before it changes any module. Exactly one: switch off the other two. None: leave the
+   current one on, because Apache cannot start without one.
+3. Enable the listed modules with `a2enmod`.
+4. Switch off every other enabled module, except the dependencies from 1 and the process model.
 
-**Configs and sites.** Copy, remove, enable, then switch off what is enabled but not listed. A name
-works with or without `.conf`. A real file where Apache expects a link cannot be switched off by
-Apache's tools, so the role fails on it instead of leaving it online silently.
+**Configs and sites.** Copy the files, enable what is listed, switch off what is enabled but not
+listed, and delete the files in the remove lists last, so no enabled link is left without its file.
+The add and remove lists hold exact file names, as today. The enable lists take a name with or
+without `.conf`. A real file where Apache expects a link cannot be switched off by Apache's tools,
+so the role fails on it instead of leaving it online silently.
 
-**Check mode.** On a host that already has Apache, `--check` names everything that would be switched
-off and changes nothing. The README tells users to run it before the first upgrade.
+**Check mode.** On a host that already has Apache, `--check --tags configuration` names everything
+that would be switched off and changes nothing. The tag skips the package tasks, which cannot run
+in check mode without `python3-apt`. The README tells users to do this before the first upgrade.
 
 **Service.** The handler is named `Restart Apache` and listens to `apache_restart`, so other roles
 can keep notifying the old name. It does nothing when `apache2_service_state` is `stopped`.
@@ -113,10 +118,14 @@ same script runs locally, so CI and local results mean the same.
 1. **The lists are enforced.** The first run on an existing host switches off modules, configs and
    sites that are not listed, such as a site enabled by hand. If another package enabled `php8.3`
    and it is not listed, Apache could serve PHP source as plain text; the README warns about it.
-2. `apache_ppa_repo` is replaced by `apache_repository`.
-3. `reqtimeout` joins the default modules. Both systems enable it, and 1 would switch it off.
-4. Removing a site file restarts Apache, and a host set to `stopped` stays stopped.
-5. Ubuntu 12.04 to 16.04 and Ansible older than 2.21 are no longer supported.
+2. **A real file in `mods-enabled`, `conf-enabled` or `sites-enabled` that is not listed makes the
+   role fail.** The README says to move it to the matching `-available` folder and list it.
+3. Listed modules that need different process models make the role fail.
+4. `apache_ppa_repo` is replaced by `apache_repository`.
+5. `reqtimeout` joins the default modules. Both systems enable it, and 1 would switch it off.
+6. Removing a site file restarts Apache, and a host set to `stopped` stays stopped.
+7. The enable lists for configs and sites take names with or without `.conf`.
+8. Ubuntu 12.04 to 16.04 and Ansible older than 2.21 are no longer supported.
 
 `mpm_prefork` stays the default process model, because it still exists on both systems and
 switching would break hosts that use `mod_php`.
@@ -137,20 +146,24 @@ switching would break hosts that use `mod_php`.
 `tests/test.yml` applies the role with its defaults. `tests/scenarios.yml` holds one play per case:
 
 1. Default run: HTTP answers 200; `mpm_prefork` and `reqtimeout` are on and `mpm_event` is off.
-2. A site, a config and a module enabled by hand are switched off, and `--check` names them first
-   without touching them.
+2. A site, a config and a module enabled by hand are switched off. Before that,
+   `--check --tags configuration` names all three and leaves them on.
 3. `ssl` listed without `socache_shmcb`: both are on, and a second run changes nothing.
-4. A module list without a process model keeps the current one.
-5. Names with and without `.conf` give the same result, without changes on a second run.
-6. A real file in `sites-enabled` makes the role fail.
-7. `apache_ppa_repo` set: the role fails with the message. Blank: it passes.
-8. `apache_repository` set (Debian: `trixie-backports`): the source is written and its packages are
-   available in the same run.
-9. Service set to `stopped` with a config change: Apache stays stopped.
+4. A module list without a process model keeps the current one; a listed module that needs
+   `mpm_prefork` switches to it.
+5. A list that needs two process models fails, and the enabled modules are the same as before.
+6. Names with and without `.conf` give the same result, without changes on a second run.
+7. An enabled site and config in the remove lists: file and link are gone, Apache restarts and
+   answers, and a second run changes nothing.
+8. A real file in `sites-enabled` makes the role fail.
+9. `apache_ppa_repo` set: the role fails with the message. Blank: it passes.
+10. `apache_repository` set (Debian: `trixie-backports`), without `python3-debian` installed
+    beforehand: the source is written and its packages are available in the same run.
+11. Service set to `stopped` with a config change: Apache stays stopped.
 
 ## Risks
 
 - **An upgrade switches off something still in use.** Caught by the README's upgrade section and by
   `--check`, which lists it beforehand.
-- **Debian changes the `# Depends:` lines or the tools' messages.** Scenarios 3 and 6 fail in CI.
+- **Debian changes the `# Depends:` lines or the tools' messages.** Scenarios 3 and 8 fail in CI.
 - **CI containers have no systemd.** Covered once per OS by hand before the PR (Done when 2).
