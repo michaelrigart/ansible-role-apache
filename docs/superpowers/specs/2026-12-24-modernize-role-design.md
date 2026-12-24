@@ -158,8 +158,9 @@ switching would break hosts that use `mod_php`.
 1. Default run: HTTP answers 200; `mpm_prefork` and `reqtimeout` are on and `mpm_event` is off.
 2. A site, a config and a module enabled by hand are switched off. Before that,
    `--check --tags configuration` names all three and leaves them on.
-3. `ssl` listed without `socache_shmcb`, and a module with an indirect dependency: all of them are
-   on, and a second run changes nothing.
+3. `ssl` listed without `socache_shmcb`, on a host where `ssl` is already on and `socache_shmcb` is
+   not, plus a module with an indirect dependency that is not listed: all of them are on, and a
+   second run changes nothing.
 4. A module list without a process model keeps the current one; a listed module that needs
    `mpm_prefork` switches to it.
 5. A list that needs two process models fails, and the enabled modules are the same as before.
