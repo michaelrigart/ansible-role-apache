@@ -80,7 +80,8 @@ their full names and come from ansible-core.
 **Packages.** `apache_repository` is a dictionary, empty by default, with `uris`, `suites`, and
 optionally `components` and `signed_by`. When set, `deb822_repository` writes
 `/etc/apt/sources.list.d/apache.sources`, installing its own requirement `python3-debian`
-(`install_python_debian: true`), and the package cache is refreshed in the same run. A non-empty `apache_ppa_repo` stops the role before it changes anything, with a message that names
+(`install_python_debian: true`), and the package cache is refreshed in the same run. A non-empty
+`apache_ppa_repo` stops the role before it changes anything, with a message that names
 `apache_repository`; blank or unset passes.
 
 **Modules,** in this order:
