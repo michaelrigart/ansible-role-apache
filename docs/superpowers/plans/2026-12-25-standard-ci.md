@@ -28,11 +28,12 @@ step 6, in `michaelrigart/ansible-role-aliases`
   for byte. The tests need no collection, so `ansible` is not added.
 - `tasks`, `handlers`, `defaults`, `files`, `vars` and `meta` do not change.
 - No assertion in the scenarios changes, and none goes.
-- One test container at a time, with `apache` in its name. Nothing in this plan pushes a tag.
+- The role tests run on GitHub only, on the pull request. Here run only the checks that need no
+  container. Nothing in this plan pushes a tag.
 
 ## Review focus
 
-1. A check that fails inside the container: `run.sh` exits non-zero on the host (Task 2).
+1. A check that fails inside the container: `run.sh` exits non-zero on the host (Tasks 2 and 4).
 2. A second run that changes something, or a deprecation warning: `cases.sh` fails, as `converge.sh` did
    (Task 2).
 3. A task file that includes another one after the move: it still finds it (Task 1).
@@ -63,12 +64,11 @@ fresh container of that image. Without an image it prints `usage: tests/run.sh <
 
 - [ ] **Step 1:** Rename. `cases.sh` finds the role through the link, so its own link and
   `ANSIBLE_ROLES_PATH` go. The three plays and their checks stay.
-- [ ] **Step 2:** Write `tests/run.sh` as in aliases, plus `--init` and a container name with `apache`.
-- [ ] **Step 3:** It exits 0 for `ubuntu:24.04` and for `debian:13`. Against `origin/main`, the four task
-  files are pure renames and `scenarios.yml` differs only in the folder of its includes, so every
-  scenario of today runs.
-- [ ] **Step 4:** Break one assertion in `scenarios.yml`: `run.sh` exits non-zero. Restore it. Without an
-  argument: usage, non-zero.
+- [ ] **Step 2:** Write `tests/run.sh` as in aliases, plus `--init`.
+- [ ] **Step 3:** `bash -n` passes for both scripts, and both are executable in git. Without an argument
+  `run.sh` prints its usage and exits non-zero.
+- [ ] **Step 4:** Against `origin/main`, the four task files are pure renames and `scenarios.yml` differs
+  only in the folder of its includes, so every scenario of today runs.
 - [ ] **Step 5:** Commit: `Start the role's tests from the host`
 
 ## Task 3: The workflow
@@ -89,7 +89,11 @@ fresh container of that image. Without an image it prints `usage: tests/run.sh <
 
 - [ ] **Step 1:** Compare the copied files with aliases again, just before the review.
 - [ ] **Step 2:** Push and open the PR, on hold until aliases `v1.0.0` is published and the shared files
-  still match. `lint`, both `role` jobs and `ci` are green; `publish` is skipped.
+  still match. `lint`, both `role` jobs and `ci` are green; `publish` is skipped. This is the first run
+  of the role tests: fix what it shows, and have the fix reviewed.
+- [ ] **Step 3:** Push one commit that breaks one assertion in `scenarios.yml`. Both `role` jobs and `ci`
+  must turn red. Then put the branch back on the reviewed head with `--force-with-lease`, and wait for
+  green.
 
 ## Old and new
 
