@@ -1,0 +1,104 @@
+# Standard CI for the apache role
+
+> **For agentic workers:** the line's own session does these tasks in order (superpowers:executing-plans);
+> they are small and build on each other. Steps use checkboxes for tracking.
+
+**Goal:** the apache role runs the standard CI with every system and check of today, and is ready to
+publish from a tag.
+
+**Spec:** [One standard CI and Galaxy release for the 26 roles](https://github.com/michaelrigart/ansible-role-aliases/blob/609a894b6ab9e0be755699931f11b58093425dab/docs/superpowers/specs/2026-12-25-standard-ci-design.md),
+step 6, in `michaelrigart/ansible-role-aliases`
+
+**Status:** In progress
+
+## What is special here
+
+- The container and its option `--init` live in the workflow today. They move to `tests/run.sh`.
+- Four task files lie beside the playbooks. `tests/lint.sh` reads every YAML file there as a playbook, so
+  they move to `tests/tasks/`.
+- The workflow links the role into `~/.ansible/roles`, and `converge.sh` into a temporary folder. One
+  link in the repository, `tests/roles/apache`, replaces both, as in aliases. Its name is short on
+  purpose: `ansible-lint` follows the link into itself, and with `michaelrigart.apache` the path gets
+  too long for macOS.
+- `meta/main.yml` and the README already use `michaelrigart`, so they do not change.
+
+## Global constraints
+
+- `ci.yml`, `tests/lint.sh`, `.ansible-lint` and `tests/requirements.txt` equal those of aliases, byte
+  for byte. The tests need no collection, so `ansible` is not added.
+- `tasks`, `handlers`, `defaults`, `files`, `vars` and `meta` do not change.
+- No assertion in the scenarios changes, and none goes.
+- One test container at a time, with `apache` in its name. Nothing in this plan pushes a tag.
+
+## Review focus
+
+1. A check that fails inside the container: `run.sh` exits non-zero on the host (Task 2).
+2. A second run that changes something, or a deprecation warning: `cases.sh` fails, as `converge.sh` did
+   (Task 2).
+3. A task file that includes another one after the move: it still finds it (Task 1).
+4. The role is mounted read-only: no check writes into it (Task 2).
+
+## Task 1: The lint contract
+
+**Depends on:** nothing
+
+**Files:** copy `.ansible-lint`, `tests/lint.sh` and `tests/requirements.txt` from aliases; move
+`cgi.yml`, `failed_switch.yml`, `real_file.yml` and `run_role.yml` from `tests/` to `tests/tasks/`;
+create the link `tests/roles/apache` to `../..`; modify `tests/scenarios.yml`, `tests/test.yml`
+
+- [ ] **Step 1:** Copy the three files. `tests/lint.sh` fails, because the task files are no playbooks.
+- [ ] **Step 2:** Move the four files unchanged, and let `scenarios.yml` include them from `tasks/`.
+- [ ] **Step 3:** Add the link, and use `role: apache` in `tests/test.yml`.
+- [ ] **Step 4:** `tests/lint.sh` passes: exit 0, both playbooks listed, profile `production`.
+- [ ] **Step 5:** Commit: `Lint the tests with the shared settings`
+
+## Task 2: One entry point for the tests
+
+**Depends on:** Task 1
+
+**Files:** rename `tests/converge.sh` to `tests/cases.sh`; create `tests/run.sh`
+
+**Interfaces:** `tests/run.sh <image>` runs on the host and exits 0 only when every check passes in a
+fresh container of that image. Without an image it prints `usage: tests/run.sh <image>` and fails.
+
+- [ ] **Step 1:** Rename. `cases.sh` finds the role through the link, so its own link and
+  `ANSIBLE_ROLES_PATH` go. The three plays and their checks stay.
+- [ ] **Step 2:** Write `tests/run.sh` as in aliases, plus `--init` and a container name with `apache`.
+- [ ] **Step 3:** It exits 0 for `ubuntu:24.04` and for `debian:13`. The number of `ok` tasks of
+  `scenarios.yml` equals that of today's `converge.sh` on the same image.
+- [ ] **Step 4:** Break one assertion in `scenarios.yml`: `run.sh` exits non-zero. Restore it. Without an
+  argument: usage, non-zero.
+- [ ] **Step 5:** Commit: `Start the role's tests from the host`
+
+## Task 3: The workflow
+
+**Depends on:** Tasks 1 and 2
+
+**Files:** copy `.github/workflows/ci.yml` from aliases
+
+- [ ] **Step 1:** Copy it. `git hash-object` gives the same id as in aliases for all four copied files.
+- [ ] **Step 2:** `tests/lint.sh` passes.
+- [ ] **Step 3:** Galaxy's importer 0.4.45, in scratch, loads the role: name `apache`, namespace
+  `michaelrigart`, no error.
+- [ ] **Step 4:** Commit: `Run the standard CI and publish from a version tag`
+
+## Task 4: On GitHub
+
+**Depends on:** Tasks 1 to 3, the final review and Codex's approval
+
+- [ ] **Step 1:** Compare the copied files with aliases again, just before the review.
+- [ ] **Step 2:** Push and open the PR, on hold until aliases `v1.0.0` is published and the shared files
+  still match. `lint`, both `role` jobs and `ci` are green; `publish` is skipped.
+
+## Old and new
+
+| Today | Where it runs now |
+|---|---|
+| Syntax check of `tests/test.yml` and `tests/scenarios.yml` | `tests/lint.sh`, every playbook in `tests/` |
+| `ansible-lint`, without a profile | the same, plus the profile `production` and `strict`: a warning fails too |
+| No deprecation warning in either | the same |
+| `tests/converge.sh` in `ubuntu:24.04` and `debian:13`, with `--init` | `tests/cases.sh`, in the same images with `--init`, started by `tests/run.sh` |
+| The role with its defaults, twice; the second run changes nothing | `tests/cases.sh`, the same |
+| Every play in `tests/scenarios.yml` | `tests/cases.sh`, the same plays |
+| No deprecation warning in any of these runs | `tests/cases.sh` and `tests/tasks/run_role.yml`, the same |
+| On pull requests | the same, and on pushes to `main` and version tags |
