@@ -88,9 +88,10 @@ fresh container of that image. Without an image it prints `usage: tests/run.sh <
 **Depends on:** Tasks 1 to 3, the final review and Codex's approval
 
 - [ ] **Step 1:** Compare the copied files with aliases again, just before the review.
-- [ ] **Step 2:** Push and open the PR, on hold until aliases `v1.0.0` is published and the shared files
-  still match. `lint`, both `role` jobs and `ci` are green; `publish` is skipped. This is the first run
-  of the role tests: fix what it shows, and have the fix reviewed.
+- [ ] **Step 2:** Push and open the PR, on hold until aliases has published its first release and the
+  shared files still match. That release is `v1.0.0`, or `v1.0.1` if decision 2 of the spec applies.
+  `lint`, both `role` jobs and `ci` are green; `publish` is skipped. This is the first run of the role
+  tests: fix what it shows, and have the fix reviewed.
 - [ ] **Step 3:** Push one commit that breaks one assertion in `scenarios.yml`. Both `role` jobs and `ci`
   must turn red. Then put the branch back on the reviewed head with `--force-with-lease`, and wait for
   green.
