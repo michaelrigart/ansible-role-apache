@@ -9,7 +9,7 @@ publish from a tag.
 **Spec:** [One standard CI and Galaxy release for the 26 roles](https://github.com/michaelrigart/ansible-role-aliases/blob/609a894b6ab9e0be755699931f11b58093425dab/docs/superpowers/specs/2026-12-25-standard-ci-design.md),
 step 6, in `michaelrigart/ansible-role-aliases`
 
-**Status:** In progress
+**Status:** Implemented by the pull request from `feat/standard-ci`; Task 4 runs on that pull request
 
 ## What is special here
 
@@ -47,11 +47,11 @@ step 6, in `michaelrigart/ansible-role-aliases`
 `cgi.yml`, `failed_switch.yml`, `real_file.yml` and `run_role.yml` from `tests/` to `tests/tasks/`;
 create the link `tests/roles/apache` to `../..`; modify `tests/scenarios.yml`, `tests/test.yml`
 
-- [ ] **Step 1:** Copy the three files. `tests/lint.sh` fails, because the task files are no playbooks.
-- [ ] **Step 2:** Move the four files unchanged, and let `scenarios.yml` include them from `tasks/`.
-- [ ] **Step 3:** Add the link, and use `role: apache` in `tests/test.yml`.
-- [ ] **Step 4:** `tests/lint.sh` passes: exit 0, both playbooks listed, profile `production`.
-- [ ] **Step 5:** Commit: `Lint the tests with the shared settings`
+- [x] **Step 1:** Copy the three files. `tests/lint.sh` fails, because the task files are no playbooks.
+- [x] **Step 2:** Move the four files unchanged, and let `scenarios.yml` include them from `tasks/`.
+- [x] **Step 3:** Add the link, and use `role: apache` in `tests/test.yml`.
+- [x] **Step 4:** `tests/lint.sh` passes: exit 0, both playbooks listed, profile `production`.
+- [x] **Step 5:** Commit: `Lint the tests with the shared settings`
 
 ## Task 2: One entry point for the tests
 
@@ -62,14 +62,14 @@ create the link `tests/roles/apache` to `../..`; modify `tests/scenarios.yml`, `
 **Interfaces:** `tests/run.sh <image>` runs on the host and exits 0 only when every check passes in a
 fresh container of that image. Without an image it prints `usage: tests/run.sh <image>` and fails.
 
-- [ ] **Step 1:** Rename. `cases.sh` finds the role through the link, so its own link and
+- [x] **Step 1:** Rename. `cases.sh` finds the role through the link, so its own link and
   `ANSIBLE_ROLES_PATH` go. The three plays and their checks stay.
-- [ ] **Step 2:** Write `tests/run.sh` as in aliases, plus `--init`.
-- [ ] **Step 3:** `bash -n` passes for both scripts, and both are executable in git. Without an argument
+- [x] **Step 2:** Write `tests/run.sh` as in aliases, plus `--init`.
+- [x] **Step 3:** `bash -n` passes for both scripts, and both are executable in git. Without an argument
   `run.sh` prints its usage and exits non-zero.
-- [ ] **Step 4:** Against `origin/main`, the four task files are pure renames and `scenarios.yml` differs
+- [x] **Step 4:** Against `origin/main`, the four task files are pure renames and `scenarios.yml` differs
   only in the folder of its includes, so every scenario of today runs.
-- [ ] **Step 5:** Commit: `Start the role's tests from the host`
+- [x] **Step 5:** Commit: `Start the role's tests from the host`
 
 ## Task 3: The workflow
 
@@ -77,11 +77,11 @@ fresh container of that image. Without an image it prints `usage: tests/run.sh <
 
 **Files:** copy `.github/workflows/ci.yml` from aliases
 
-- [ ] **Step 1:** Copy it. `git hash-object` gives the same id as in aliases for all four copied files.
-- [ ] **Step 2:** `tests/lint.sh` passes.
-- [ ] **Step 3:** Galaxy's importer 0.4.45, in scratch, loads the role: name `apache`, namespace
+- [x] **Step 1:** Copy it. `git hash-object` gives the same id as in aliases for all four copied files.
+- [x] **Step 2:** `tests/lint.sh` passes.
+- [x] **Step 3:** Galaxy's importer 0.4.45, in scratch, loads the role: name `apache`, namespace
   `michaelrigart`, no error.
-- [ ] **Step 4:** Commit: `Run the standard CI and publish from a version tag`
+- [x] **Step 4:** Commit: `Run the standard CI and publish from a version tag`
 
 ## Task 4: On GitHub
 
