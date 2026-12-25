@@ -4,7 +4,7 @@
   become: true
   tasks:
     - name: Set the old repository variable
-      ansible.builtin.include_tasks: run_role.yml
+      ansible.builtin.include_tasks: tasks/run_role.yml
       vars:
         role_vars:
           apache_ppa_repo: ppa:ondrej/apache2
@@ -25,7 +25,7 @@
   become: true
   tasks:
     - name: Leave both repository variables blank
-      ansible.builtin.include_tasks: run_role.yml
+      ansible.builtin.include_tasks: tasks/run_role.yml
       vars:
         role_vars:
           apache_ppa_repo: ""
@@ -52,7 +52,7 @@
             state: absent
 
         - name: Add the repository
-          ansible.builtin.include_tasks: run_role.yml
+          ansible.builtin.include_tasks: tasks/run_role.yml
           vars:
             role_vars: "{{ backports }}"
             role_args: [--tags, package]
@@ -78,7 +78,7 @@
           changed_when: true
 
         - name: Add the repository again
-          ansible.builtin.include_tasks: run_role.yml
+          ansible.builtin.include_tasks: tasks/run_role.yml
           vars:
             role_vars: "{{ backports }}"
             role_args: [--tags, package]
@@ -99,7 +99,7 @@
   become: true
   tasks:
     - name: Apply the role with its defaults
-      ansible.builtin.include_tasks: run_role.yml
+      ansible.builtin.include_tasks: tasks/run_role.yml
 
     - name: Request the default site
       ansible.builtin.uri:
@@ -135,7 +135,7 @@
       changed_when: true
 
     - name: Preview the role
-      ansible.builtin.include_tasks: run_role.yml
+      ansible.builtin.include_tasks: tasks/run_role.yml
       vars:
         role_args: [--check, --tags, configuration]
 
@@ -149,7 +149,7 @@
           - by_hand is subset(apache_enabled)
 
     - name: Apply the role
-      ansible.builtin.include_tasks: run_role.yml
+      ansible.builtin.include_tasks: tasks/run_role.yml
 
     - name: Check that they are off
       ansible.builtin.assert:
@@ -172,7 +172,7 @@
       loop: [ssl.load, mpm_event.load]
 
     - name: List modules without their dependencies
-      ansible.builtin.include_tasks: run_role.yml
+      ansible.builtin.include_tasks: tasks/run_role.yml
       vars:
         role_vars: "{{ with_dependencies }}"
 
@@ -185,7 +185,7 @@
           - "['mods-enabled/lbmethod_byrequests.load', 'mods-enabled/slotmem_shm.load'] is subset(apache_enabled)"
 
     - name: Apply the same list again
-      ansible.builtin.include_tasks: run_role.yml
+      ansible.builtin.include_tasks: tasks/run_role.yml
       vars:
         role_vars: "{{ with_dependencies }}"
         role_unchanged: true
@@ -196,7 +196,7 @@
   vars_files: ../defaults/main.yml
   tasks:
     - name: Switch to another process model
-      ansible.builtin.include_tasks: run_role.yml
+      ansible.builtin.include_tasks: tasks/run_role.yml
       vars:
         role_vars:
           apache_enable_mods: "{{ apache_enable_mods | difference(['mpm_prefork']) + ['mpm_event'] }}"
@@ -210,7 +210,7 @@
         mode: "0644"
 
     - name: List no process model
-      ansible.builtin.include_tasks: run_role.yml
+      ansible.builtin.include_tasks: tasks/run_role.yml
       vars:
         role_vars:
           apache_enable_mods: "{{ apache_enable_mods | difference(['mpm_prefork']) }}"
@@ -254,7 +254,7 @@
         mode: "0644"
 
     - name: List the module without its process model
-      ansible.builtin.include_tasks: run_role.yml
+      ansible.builtin.include_tasks: tasks/run_role.yml
       vars:
         role_vars: "{{ without_model }}"
 
@@ -265,7 +265,7 @@
           - "'mods-enabled/mpm_event.load' not in apache_enabled"
 
     - name: Apply the same list again
-      ansible.builtin.include_tasks: run_role.yml
+      ansible.builtin.include_tasks: tasks/run_role.yml
       vars:
         role_vars: "{{ without_model }}"
         role_unchanged: true
@@ -279,7 +279,7 @@
       apache_enable_mods: "{{ apache_enable_mods | difference(['mpm_prefork']) + ['cgi'] + item.mods }}"
   tasks:
     - name: List cgi with each way to choose a process model
-      ansible.builtin.include_tasks: cgi.yml
+      ansible.builtin.include_tasks: tasks/cgi.yml
       loop:
         - { mods: [mpm_prefork], expected: [cgi.load, mpm_prefork.load] }
         - { mods: [], expected: [cgi.load, mpm_prefork.load] }
@@ -295,7 +295,7 @@
   vars_files: ../defaults/main.yml
   tasks:
     - name: List another process model and not the module
-      ansible.builtin.include_tasks: run_role.yml
+      ansible.builtin.include_tasks: tasks/run_role.yml
       vars:
         role_vars:
           apache_enable_mods: "{{ apache_enable_mods | difference(['mpm_prefork']) + ['mpm_worker'] }}"
@@ -317,7 +317,7 @@
         enabled_before: "{{ apache_enabled }}"
 
     - name: List a process model and a module that needs another one
-      ansible.builtin.include_tasks: run_role.yml
+      ansible.builtin.include_tasks: tasks/run_role.yml
       vars:
         role_vars:
           apache_enable_mods: "{{ apache_enable_mods | difference(['mpm_prefork']) + ['mpm_event', 'needs_prefork'] }}"
@@ -343,7 +343,7 @@
         enabled_before: "{{ (apache_enabled + ['mods-enabled/cgid.conf', 'mods-enabled/cgid.load']) | sort }}"
 
     - name: List a module that does not exist
-      ansible.builtin.include_tasks: run_role.yml
+      ansible.builtin.include_tasks: tasks/run_role.yml
       vars:
         role_vars:
           apache_enable_mods: "{{ apache_enable_mods + ['no_such_module'] }}"
@@ -364,7 +364,7 @@
       apache_enable_confs: [charset.conf, security]
   tasks:
     - name: List names of both kinds
-      ansible.builtin.include_tasks: run_role.yml
+      ansible.builtin.include_tasks: tasks/run_role.yml
       vars:
         role_vars: "{{ mixed_names }}"
 
@@ -375,7 +375,7 @@
             == ['conf-enabled/charset.conf', 'conf-enabled/security.conf', 'sites-enabled/000-default.conf']
 
     - name: Apply the same lists again
-      ansible.builtin.include_tasks: run_role.yml
+      ansible.builtin.include_tasks: tasks/run_role.yml
       vars:
         role_vars: "{{ mixed_names }}"
         role_unchanged: true
@@ -390,7 +390,7 @@
     removed: "{{ listed | combine({'apache_remove_sites': ['extra.test.conf', '000-default']}) }}"
   tasks:
     - name: Add the site
-      ansible.builtin.include_tasks: run_role.yml
+      ansible.builtin.include_tasks: tasks/run_role.yml
       vars:
         role_vars: "{{ listed }}"
         role_args: [--tags, configuration]
@@ -408,7 +408,7 @@
       register: pid_before
 
     - name: Remove the site
-      ansible.builtin.include_tasks: run_role.yml
+      ansible.builtin.include_tasks: tasks/run_role.yml
       vars:
         role_vars: "{{ removed }}"
 
@@ -435,7 +435,7 @@
         url: http://localhost/
 
     - name: Remove the site again
-      ansible.builtin.include_tasks: run_role.yml
+      ansible.builtin.include_tasks: tasks/run_role.yml
       vars:
         role_vars: "{{ removed }}"
         role_unchanged: true
@@ -451,7 +451,7 @@
     removed: "{{ listed | combine({'apache_remove_confs': ['extra.test.conf', 'charset']}) }}"
   tasks:
     - name: Add the config
-      ansible.builtin.include_tasks: run_role.yml
+      ansible.builtin.include_tasks: tasks/run_role.yml
       vars:
         role_vars: "{{ listed }}"
 
@@ -466,7 +466,7 @@
       register: pid_before
 
     - name: Remove the config
-      ansible.builtin.include_tasks: run_role.yml
+      ansible.builtin.include_tasks: tasks/run_role.yml
       vars:
         role_vars: "{{ removed }}"
 
@@ -493,7 +493,7 @@
         url: http://localhost/
 
     - name: Remove the config again
-      ansible.builtin.include_tasks: run_role.yml
+      ansible.builtin.include_tasks: tasks/run_role.yml
       vars:
         role_vars: "{{ removed }}"
         role_unchanged: true
@@ -503,7 +503,7 @@
   become: true
   tasks:
     - name: List no configs and no sites
-      ansible.builtin.include_tasks: run_role.yml
+      ansible.builtin.include_tasks: tasks/run_role.yml
       vars:
         role_vars:
           apache_enable_confs: []
@@ -527,10 +527,10 @@
       apache_enable_sites: [extra.test]
   tasks:
     - name: Switch on the defaults
-      ansible.builtin.include_tasks: run_role.yml
+      ansible.builtin.include_tasks: tasks/run_role.yml
 
     - name: Apply other lists with a real file in place of a link
-      ansible.builtin.include_tasks: real_file.yml
+      ansible.builtin.include_tasks: tasks/real_file.yml
       loop:
         - mods-enabled/mpm_prefork.conf
         - mods-enabled/rewrite.conf
@@ -551,7 +551,7 @@
     model_files: [mods-enabled/mpm_prefork.conf, mods-enabled/mpm_prefork.load]
   tasks:
     - name: Switch on the defaults
-      ansible.builtin.include_tasks: run_role.yml
+      ansible.builtin.include_tasks: tasks/run_role.yml
 
     - name: Add a module in another folder
       ansible.builtin.copy:
@@ -560,7 +560,7 @@
         mode: "0644"
 
     - name: Fail to switch the process model
-      ansible.builtin.include_tasks: failed_switch.yml
+      ansible.builtin.include_tasks: tasks/failed_switch.yml
       loop:
         - { file: mpm_event.conf, state: touch, error: Config file mpm_event.conf not properly enabled }
         - { file: mpm_event.load, state: touch, error: mpm_event.load is a real file }
@@ -588,7 +588,7 @@
       changed_when: true
 
     - name: Apply the role to the second folder
-      ansible.builtin.include_tasks: run_role.yml
+      ansible.builtin.include_tasks: tasks/run_role.yml
       vars:
         role_vars:
           apache_server_root: /etc/second
@@ -609,14 +609,14 @@
   become: true
   tasks:
     - name: Stop Apache
-      ansible.builtin.include_tasks: run_role.yml
+      ansible.builtin.include_tasks: tasks/run_role.yml
       vars:
         role_vars:
           apache2_service_state: stopped
           apache_enable_confs: []
 
     - name: Switch on a config
-      ansible.builtin.include_tasks: run_role.yml
+      ansible.builtin.include_tasks: tasks/run_role.yml
       vars:
         role_vars:
           apache2_service_state: stopped

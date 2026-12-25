@@ -4,10 +4,6 @@ set -euo pipefail
 tests=$(cd "$(dirname "$0")" && pwd)
 work=$(mktemp -d)
 export DEBIAN_FRONTEND=noninteractive
-export ANSIBLE_ROLES_PATH="$work/roles"
-
-mkdir "$ANSIBLE_ROLES_PATH"
-ln -s "$(dirname "$tests")" "$ANSIBLE_ROLES_PATH/michaelrigart.apache"
 
 apt-get update -qq
 apt-get install -y -qq python3-venv >/dev/null
