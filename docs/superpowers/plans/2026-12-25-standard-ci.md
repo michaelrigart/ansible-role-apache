@@ -20,6 +20,10 @@ step 6, in `michaelrigart/ansible-role-aliases`
   link in the repository, `tests/roles/apache`, replaces both, as in aliases. Its name is short on
   purpose: `ansible-lint` follows the link into itself, and with `michaelrigart.apache` the path gets
   too long for macOS.
+- Today's lint runs without a profile. The shared one, `production`, leaves out five rules that ran until
+  now: `args`, `complexity`, `event-query`, `loop-var-prefix` and `run-once`. `tests/run.sh` runs today's
+  lint command too, as [decision 2 of the spec](https://github.com/michaelrigart/ansible-role-aliases/blob/feat/standard-ci-2/docs/superpowers/specs/2026-12-25-standard-ci-design.md#decisions-made-without-you)
+  says.
 - `meta/main.yml` and the README already use `michaelrigart`, so they do not change.
 
 ## Global constraints
@@ -70,6 +74,13 @@ fresh container of that image. Without an image it prints `usage: tests/run.sh <
 - [x] **Step 4:** Against `origin/main`, the four task files are pure renames and `scenarios.yml` differs
   only in the folder of its includes, so every scenario of today runs.
 - [x] **Step 5:** Commit: `Start the role's tests from the host`
+- [x] **Step 6:** Before the container, `run.sh` runs `ansible-lint --offline --config-file /dev/null` and
+  searches its output for deprecation warnings with the pattern of `tests/lint.sh`. With a stand-in for
+  `docker`: `strategy: free` in `tests/test.yml` passes `tests/lint.sh` and fails `run.sh` with
+  `run-once[play]`; a deprecation warning fails it; the exit code of `docker` comes through. A wrong option
+  for a module only prints a warning, as today: `args` and `complexity` fail a run only with `--strict`,
+  which this role never had.
+- [x] **Step 7:** Commit: `Keep the lint rules that the shared profile leaves out`
 
 ## Task 3: The workflow
 
@@ -101,8 +112,8 @@ fresh container of that image. Without an image it prints `usage: tests/run.sh <
 | Today | Where it runs now |
 |---|---|
 | Syntax check of `tests/test.yml` and `tests/scenarios.yml` | `tests/lint.sh`, every playbook in `tests/` |
-| `ansible-lint`, without a profile | the same, plus the profile `production` and `strict`: a warning fails too |
-| No deprecation warning in either | the same |
+| `ansible-lint`, without a profile | `tests/run.sh`, the same rules, for each image; `tests/lint.sh` adds the profile `production` and `strict` |
+| No deprecation warning in either | the same, in both lint runs |
 | `tests/converge.sh` in `ubuntu:24.04` and `debian:13`, with `--init` | `tests/cases.sh`, in the same images with `--init`, started by `tests/run.sh` |
 | The role with its defaults, twice; the second run changes nothing | `tests/cases.sh`, the same |
 | Every play in `tests/scenarios.yml` | `tests/cases.sh`, the same plays |
